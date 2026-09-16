@@ -88,6 +88,7 @@ describe('buildDonationsPrompt', () => {
       'venmo',
       'wise',
       'patreon',
+      'benevity',
     ]
     for (const src of sources) {
       expect(prompt).toContain(src)
