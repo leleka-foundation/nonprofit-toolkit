@@ -23,6 +23,7 @@ import { GoogleOAuthProvider } from './auth/provider'
 import { FirestoreOAuthStorage } from './auth/storage'
 import { loadConfig } from './config'
 import { createLogger } from './logger'
+import { registerComplianceSurface } from './tools/compliance/index'
 import { buildDonationsPrompt } from './tools/donations-prompt'
 import { handleGenerateLetter } from './tools/generate-letter'
 import { handleQueryBigQuery } from './tools/query-bigquery'
@@ -65,17 +66,23 @@ async function main(): Promise<void> {
 
   const baseUrl = new URL(config.BASE_URL)
 
-  // Track transports per session
-  const transports = new Map<string, StreamableHTTPServerTransport>()
+  // The MCP transport runs in stateless mode (sessionIdGenerator: undefined)
+  // because Cloud Run scales to zero. Stateful mode kept session state in an
+  // in-memory map keyed by session id, which was lost on every cold start —
+  // every subsequent request from a still-connected Claude.ai client got 400
+  // (session not found). Stateless: each request creates a fresh transport +
+  // McpServer, handles the message, and the GC takes care of the rest. We do
+  // not use server-initiated notifications, so the loss of session-scoped
+  // state has no functional impact.
 
   /**
    * Create and configure a new MCP server instance.
    */
   function createMcpServerInstance(): McpServer {
     const mcp = new McpServer(
-      { name: 'donations-etl', version: '1.0.0' },
+      { name: 'nonprofit-toolkit', version: '1.0.0' },
       {
-        capabilities: { tools: {}, prompts: {} },
+        capabilities: { tools: {}, prompts: {}, resources: {} },
       },
     )
 
@@ -105,10 +112,20 @@ async function main(): Promise<void> {
       'query-bigquery',
       {
         title: 'Query BigQuery',
-        description:
-          'Execute a read-only BigQuery SQL query against the donations table. Write SQL using the schema from the donations-schema prompt. Returns result rows or an error.',
+        description: [
+          'Execute a read-only SELECT query against the donations events table.',
+          'Write SQL using the schema from the donations-schema prompt.',
+          'Only SELECT is accepted; DDL and DML are rejected before execution.',
+          'A LIMIT is appended automatically if the query omits one.',
+          'At most 50 rows come back, but the reply states the true matched row count —',
+          'when that count exceeds 50, aggregate in SQL rather than totalling the rows you received.',
+        ].join(' '),
         inputSchema: {
-          sql: z.string().describe('BigQuery SQL SELECT query to execute'),
+          sql: z
+            .string()
+            .describe(
+              'A single BigQuery SQL SELECT statement, in BigQuery standard SQL (not MySQL or PostgreSQL).',
+            ),
         },
       },
       async ({ sql }) => {
@@ -136,25 +153,38 @@ async function main(): Promise<void> {
       'generate-letter',
       {
         title: 'Generate Donor Letter',
-        description:
-          'Generate a donor confirmation letter (PDF or HTML) for one or more email addresses. Returns the letter content.',
+        description: [
+          "Generate a donation confirmation letter covering one donor's giving history, for tax receipts and acknowledgments.",
+          'Passing several email addresses produces ONE merged letter, not one per address —',
+          'use it to combine the addresses a single donor gave over time, not to batch unrelated donors.',
+          "Only 'succeeded' donations are included.",
+          'Returns HTML as text, or PDF as a base64 string.',
+          'If no succeeded donations match, this returns an error rather than an empty letter.',
+          'For ad-hoc totals or analysis, use query-bigquery instead.',
+        ].join(' '),
         inputSchema: {
           emails: z
-            .array(z.string().email())
+            .array(z.email())
             .min(1)
-            .describe('Donor email addresses'),
+            .describe(
+              'Email addresses belonging to one donor; their donations are merged into a single letter.',
+            ),
           from: z
             .string()
             .optional()
-            .describe('Start date filter (ISO format, e.g. 2025-01-01)'),
+            .describe(
+              'Inclusive start of the donation date range, filtering on event_ts (ISO format, e.g. 2025-01-01). Omit for all time.',
+            ),
           to: z
             .string()
             .optional()
-            .describe('End date filter (ISO format, e.g. 2025-12-31)'),
+            .describe(
+              'Exclusive end of the donation date range, filtering on event_ts (ISO format, e.g. 2026-01-01). Omit for all time.',
+            ),
           format: z
             .enum(['pdf', 'html'])
             .optional()
-            .describe('Output format (default: pdf)'),
+            .describe('Output format (default: pdf; PDF is base64-encoded)'),
           signerName: z.string().optional().describe('Letter signer name'),
           signerTitle: z.string().optional().describe('Letter signer title'),
         },
@@ -211,6 +241,14 @@ async function main(): Promise<void> {
         }
       },
     )
+
+    // Compliance surface — tools, resources, and the overview prompt.
+    // See `docs/compliance-mcp/PLAN.md` for the full design.
+    registerComplianceSurface(mcp, {
+      config,
+      logger,
+      firestore: storage.client,
+    })
 
     return mcp
   }
@@ -281,37 +319,21 @@ async function main(): Promise<void> {
     resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(baseUrl),
   })
 
-  // MCP Streamable HTTP endpoint — parse JSON body for POST requests
-  // so we can pass it as parsedBody to the transport
+  // MCP Streamable HTTP endpoint. Stateless: each request gets a fresh
+  // transport + McpServer; nothing is tracked between requests. Body is
+  // parsed by express.json() so we can pass it as parsedBody to the
+  // transport (the SDK supports either the raw stream or a pre-parsed body).
   app.all('/mcp', bearerAuth, express.json(), async (req, res) => {
-    const rawSessionId = req.headers['mcp-session-id']
-    const sessionId =
-      typeof rawSessionId === 'string' ? rawSessionId : undefined
-
-    const existingTransport = sessionId ? transports.get(sessionId) : undefined
-
-    if (existingTransport) {
-      await existingTransport.handleRequest(req, res, req.body)
-      return
-    }
-
-    // New session
     const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: () => crypto.randomUUID(),
-      onsessioninitialized: (id) => {
-        transports.set(id, transport)
-        logger.info({ sessionId: id }, 'MCP session started')
-      },
-      onsessionclosed: (id) => {
-        transports.delete(id)
-        logger.info({ sessionId: id }, 'MCP session closed')
-      },
+      sessionIdGenerator: undefined,
     })
-
     const mcp = createMcpServerInstance()
     await mcp.connect(transport)
-
-    await transport.handleRequest(req, res, req.body)
+    try {
+      await transport.handleRequest(req, res, req.body)
+    } finally {
+      await transport.close()
+    }
   })
 
   // Error handler — log unhandled errors with full stack
@@ -343,14 +365,12 @@ async function main(): Promise<void> {
     )
   })
 
-  // Graceful shutdown
+  // Graceful shutdown. Stateless transport means there are no per-session
+  // resources to drain — just stop accepting new requests and tear down
+  // the browser.
   const shutdown = async () => {
     logger.info('Shutting down...')
     server.close()
-    for (const [, transport] of transports) {
-      await transport.close()
-    }
-    transports.clear()
     await closeBrowser()
     process.exit(0)
   }
