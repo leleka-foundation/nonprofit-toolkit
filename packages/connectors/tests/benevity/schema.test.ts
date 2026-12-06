@@ -20,16 +20,16 @@ const CURRENT_ROW = {
   Company: 'Google',
   Project: 'EXAMPLE CHARITY',
   'Donation Date': '2026-07-27T16:51:41Z',
-  'Donor First Name': 'Artem',
-  'Donor Last Name': 'Kalchenko',
-  Email: 'artem@example.com',
+  'Donor First Name': 'Marie',
+  'Donor Last Name': 'Curie',
+  Email: 'marie@example.com',
   Address: '1 Main St',
   City: 'Paris',
   'State/Province': 'IDF',
-  'Postal Code': '75009',
+  'Postal Code': '75001',
   Activity: 'General Support',
-  Comment: 'Slava',
-  'Transaction ID': '7JMB73R4QH',
+  Comment: 'Keep up the good work',
+  'Transaction ID': 'TXN0000003',
   'Donation Frequency': 'Recurring',
   Currency: 'EUR',
   'Project Remote ID': '',
@@ -175,7 +175,7 @@ describe('BenevityCsvRowSchema', () => {
   it('accepts a current-format row', () => {
     const result = BenevityCsvRowSchema.safeParse(CURRENT_ROW)
     expect(result.success).toBe(true)
-    expect(result.data?.['Transaction ID']).toBe('7JMB73R4QH')
+    expect(result.data?.['Transaction ID']).toBe('TXN0000003')
     expect(result.data?.['Match Amount']).toBe('16.67')
   })
 
@@ -218,7 +218,7 @@ describe('BenevityCsvRowSchema', () => {
   it('defaults every optional descriptive field to an empty string', () => {
     const result = BenevityCsvRowSchema.safeParse({
       'Donation Date': '2026-07-27T16:51:41Z',
-      'Transaction ID': '7JMB73R4QH',
+      'Transaction ID': 'TXN0000003',
       Currency: 'USD',
       'Total Donation to be Acknowledged': '5.00',
       'Match Amount': '0.00',
