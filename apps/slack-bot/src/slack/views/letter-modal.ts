@@ -106,7 +106,7 @@ export function buildLetterModal(channelId: string, config: Config) {
           action_id: ACTION_EMAIL,
           placeholder: {
             type: 'plain_text' as const,
-            text: 'jane@example.com, j.doe@work.org',
+            text: 'jane@example.com, j.doe@example.org',
           },
         },
       },

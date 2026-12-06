@@ -8,6 +8,11 @@ bun run scripts/check-lint-exceptions.ts
 # All workflow logic must be in TypeScript actions with 100% test coverage
 bun run scripts/check-github-script.ts
 
+# Block credentials (Betterleaks) and organization/donor data in staged files.
+# This repository is public.
+bun run scripts/check-secrets.ts
+bun run scripts/check-private-data.ts
+
 # Verify vitest coverage thresholds remain at 100%
 # Prevents lowering of code coverage requirements
 bun run scripts/check-coverage-thresholds.ts

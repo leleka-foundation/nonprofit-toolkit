@@ -58,7 +58,7 @@ describe('buildDonationQuery', () => {
 
   it('builds a query with both date filters', () => {
     const { sql, params } = buildDonationQuery(
-      ['jane@example.com', 'j.doe@work.org'],
+      ['jane@example.com', 'j.doe@example.org'],
       '2024-01-01',
       '2024-12-31',
     )
@@ -66,7 +66,7 @@ describe('buildDonationQuery', () => {
     expect(sql).toContain('event_ts >= TIMESTAMP(@from_date)')
     expect(sql).toContain('event_ts < TIMESTAMP(@to_date)')
     expect(params).toEqual({
-      emails: ['jane@example.com', 'j.doe@work.org'],
+      emails: ['jane@example.com', 'j.doe@example.org'],
       from_date: '2024-01-01',
       to_date: '2024-12-31',
     })

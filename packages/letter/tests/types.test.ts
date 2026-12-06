@@ -122,7 +122,7 @@ describe('LetterRequestSchema', () => {
 
   it('accepts multiple emails', () => {
     const request = {
-      emails: ['jane@example.com', 'j.doe@work.org'],
+      emails: ['jane@example.com', 'j.doe@example.org'],
     }
 
     const result = LetterRequestSchema.parse(request)

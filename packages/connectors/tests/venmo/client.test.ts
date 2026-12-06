@@ -55,7 +55,7 @@ describe('resultToResultAsync', () => {
 describe('parseCsvContent', () => {
   it('parses valid CSV content with donations', () => {
     const content = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
 
     const result = parseCsvContent(content, 'test.csv')
 
@@ -69,7 +69,7 @@ describe('parseCsvContent', () => {
 
   it('filters out Standard Transfer rows', () => {
     const content = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
 """456""",01/02/2025,02:00:00,Standard Transfer,Issued,(None),(None),,,(None),- $98.00,0,,,0,,,(None),Mercury *0000,0,0,0,Venmo,0,(None)`
 
     const result = parseCsvContent(content, 'test.csv')
@@ -83,7 +83,7 @@ describe('parseCsvContent', () => {
 
   it('skips rows with empty Transaction ID (footer rows)', () => {
     const content = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
 ,,,,,,,,,,,,,,,,,,$0.00,$100.00,$2.00,,$50.00,"Disclaimer text"`
 
     const result = parseCsvContent(content, 'test.csv')
@@ -96,10 +96,10 @@ describe('parseCsvContent', () => {
 
   it('handles CSV with embedded newlines in Disclaimer', () => {
     const content = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
 ,,,,,,,,,,,,,,,,,,$0.00,$100.00,$2.00,,$50.00,"In case of errors
 contact us
-at 855-812-4430"`
+at 855-555-0100"`
 
     const result = parseCsvContent(content, 'test.csv')
 
@@ -134,8 +134,8 @@ at 855-812-4430"`
   it('logs warning and skips rows that fail schema validation', () => {
     // Row has Transaction ID but missing required Date field
     const content = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"123",,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
-"456",01/01/2025,02:00:00,Payment,Complete,Test2,Donor2,test2@test.com,Test Organization,+ $200.00,0,0,$198.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
+"123",,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)
+"456",01/01/2025,02:00:00,Payment,Complete,Test2,Donor2,test2@example.com,Test Organization,+ $200.00,0,0,$198.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
 
     const result = parseCsvContent(content, 'test.csv')
 
@@ -204,7 +204,7 @@ describe('VenmoClient', () => {
   describe('readAllCsvFiles', () => {
     it('reads and parses all CSV files in directory', async () => {
       const csvContent = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
 
       await writeFile(join(tempDir, 'jan.csv'), csvContent)
       await writeFile(
@@ -223,7 +223,7 @@ describe('VenmoClient', () => {
 
     it('ignores non-CSV files', async () => {
       const csvContent = `Transaction ID,Date,Time (UTC),Type,Status,Note,From,Donor email,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
-"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@test.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
+"""123""",01/01/2025,01:00:00,Payment,Complete,Test,Donor,test@example.com,Test Organization,+ $100.00,0,0,$98.00,$2.00,0,FALSE,(None),Venmo balance,0,0,0,Venmo,0,(None)`
 
       await writeFile(join(tempDir, 'data.csv'), csvContent)
       await writeFile(join(tempDir, 'readme.txt'), 'not a csv')

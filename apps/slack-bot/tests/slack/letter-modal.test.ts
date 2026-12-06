@@ -351,14 +351,14 @@ describe('handleLetterModalSubmission', () => {
 
     const args = makeViewArgs()
     args.view.state.values.email_block = {
-      email_input: { value: 'jane@example.com, j.doe@work.org' },
+      email_input: { value: 'jane@example.com, j.doe@example.org' },
     }
 
     await handleLetterModalSubmission(args, config, logger)
 
     expect(mockQueryDonations).toHaveBeenCalledWith(
       expect.anything(),
-      ['jane@example.com', 'j.doe@work.org'],
+      ['jane@example.com', 'j.doe@example.org'],
       undefined,
       undefined,
     )
