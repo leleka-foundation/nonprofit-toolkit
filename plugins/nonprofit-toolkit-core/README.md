@@ -1,6 +1,6 @@
 # nonprofit-toolkit-core
 
-Core skills for the [nonprofit-toolkit](https://github.com/vgeshel/nonprofit-toolkit) project. Install via the nonprofit-toolkit marketplace.
+Core skills for the [nonprofit-toolkit](https://github.com/leleka-foundation/nonprofit-toolkit) project. Install via the nonprofit-toolkit marketplace.
 
 ## What this plugin contains
 

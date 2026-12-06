@@ -1,6 +1,6 @@
 # nonprofit-toolkit-compliance
 
-Compliance toolkit skills for the [nonprofit-toolkit](https://github.com/vgeshel/nonprofit-toolkit) project. Install via the nonprofit-toolkit marketplace.
+Compliance toolkit skills for the [nonprofit-toolkit](https://github.com/leleka-foundation/nonprofit-toolkit) project. Install via the nonprofit-toolkit marketplace.
 
 ## What this plugin contains
 

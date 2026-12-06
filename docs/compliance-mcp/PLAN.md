@@ -117,7 +117,7 @@ Both changes go through `ensureComplianceSchema` (idempotent migration), tested 
   marketplace.json
 ```
 
-Marketplace `name`: `nonprofit-toolkit`. Owner: `vgeshel/nonprofit-toolkit`. Two plugins listed.
+Marketplace `name`: `nonprofit-toolkit`. Owner: `leleka-foundation/nonprofit-toolkit`. Two plugins listed.
 
 ### Plugin layout
 

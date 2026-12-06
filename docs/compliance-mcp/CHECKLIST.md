@@ -90,7 +90,7 @@ Branch: `feat/compliance-mcp-and-plugin`
 
 - [x] Verify whether Claude Code's `.mcp.json` parser supports env var substitution — search docs, document the answer in PLAN.md "Open question" section. Decide whether to use `${DONATIONS_MCP_URL}` or a placeholder URL.
 - [x] Verify whether two plugins each declaring the same MCP server URL leads to dedup or duplicate sessions in Claude Code — empirical test. Decide whether to keep `.mcp.json` in both or only in core.
-- [x] `.claude-plugin/marketplace.json` — name `nonprofit-toolkit`, owner `vgeshel/nonprofit-toolkit`, plugins `nonprofit-toolkit-core` and `nonprofit-toolkit-compliance`.
+- [x] `.claude-plugin/marketplace.json` — name `nonprofit-toolkit`, owner `leleka-foundation/nonprofit-toolkit`, plugins `nonprofit-toolkit-core` and `nonprofit-toolkit-compliance`.
 - [x] `plugins/nonprofit-toolkit-core/.claude-plugin/plugin.json` (name, version `0.1.0`, displayName, description, repository, license, keywords).
 - [x] `plugins/nonprofit-toolkit-core/.mcp.json` (per decision above).
 - [x] `plugins/nonprofit-toolkit-core/skills/` symlinks for core skills listed in PLAN.md.
