@@ -9,6 +9,8 @@ const testConfig = {
   LOG_LEVEL: 'info' as const,
   PROJECT_ID: 'test-project',
   DATASET_CANON: 'donations',
+  REGION: 'us-central1',
+  COMPLIANCE_DISCOVER_JOB_NAME: 'compliance-discover',
   GOOGLE_CLIENT_ID: 'test-client-id',
   BASE_URL: 'https://mcp.example.com',
   GOOGLE_CLIENT_SECRET: 'test-secret',
@@ -65,6 +67,14 @@ describe('buildDonationsPrompt', () => {
     for (const col of columns) {
       expect(prompt).toContain(col)
     }
+  })
+
+  it('documents is_recurring and that NULL means unknown', () => {
+    const prompt = buildDonationsPrompt(testConfig)
+    expect(prompt).toContain('| is_recurring | BOOL |')
+    expect(prompt).toContain(
+      '**Recurring** means `is_recurring = TRUE`. NULL means the source has no signal',
+    )
   })
 
   it('includes all source values', () => {

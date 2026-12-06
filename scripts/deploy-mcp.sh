@@ -34,7 +34,7 @@ if [[ -z "${__MCP_DEPLOY_LOADED:-}" ]]; then
     exit 1
   fi
   export __MCP_DEPLOY_LOADED=1
-  exec dotenvx run -- bash "$0" "$@"
+  exec dotenvx run --overload -- bash "$0" "$@"
 fi
 
 # Parse arguments
@@ -59,11 +59,14 @@ RUNTIME_SA="${RUNTIME_SA:-donations-etl-sa}"
 RUNTIME_SA_EMAIL="${RUNTIME_SA}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID must be set}"
-GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET must be set}"
+# Optional once MCP_GOOGLE_CLIENT_SECRET exists in Secret Manager: an unset
+# value keeps the stored secret.
+GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}"
 MCP_ALLOWED_DOMAIN="${MCP_ALLOWED_DOMAIN:?MCP_ALLOWED_DOMAIN must be set}"
 
 SERVICE_NAME="mcp-server"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:latest"
+COMPLIANCE_DISCOVER_JOB_NAME="${COMPLIANCE_DISCOVER_JOB_NAME:-compliance-discover}"
 
 log "Deployment configuration:"
 log "  Project:  ${PROJECT_ID}"
@@ -131,6 +134,8 @@ if [[ "$SKIP_SECRETS" == "true" ]]; then
 else
   log "Ensuring secrets in Secret Manager..."
 
+  # Never blanks a secret: an unset value keeps the current version, and an
+  # unchanged value adds nothing. Logic lives in scripts/secret-lib.ts.
   ensure_secret() {
     local name="$1"
     local value="$2"
@@ -140,15 +145,8 @@ else
       return
     fi
 
-    gcloud secrets create "${name}" \
-      --project="${PROJECT_ID}" \
-      --replication-policy="automatic" 2>/dev/null || true
-
-    echo -n "${value}" | gcloud secrets versions add "${name}" \
-      --project="${PROJECT_ID}" \
-      --data-file=- >/dev/null 2>&1
-
-    log "  ${name} — set"
+    __SECRET_VALUE="${value}" bun scripts/ensure-secret.ts \
+      --project "${PROJECT_ID}" --name "${name}" --from-env __SECRET_VALUE
   }
 
   ensure_secret "MCP_GOOGLE_CLIENT_SECRET" "${GOOGLE_CLIENT_SECRET}"
@@ -169,6 +167,14 @@ else
         --project="${PROJECT_ID}" \
         --quiet >/dev/null 2>&1
     done
+    # compliance-entity-ids is created on demand by the compliance-onboard
+    # skill, not by this script, so it may not exist yet; the MCP server
+    # still needs read access once it does.
+    gcloud secrets add-iam-policy-binding "compliance-entity-ids" \
+      --member="serviceAccount:${RUNTIME_SA_EMAIL}" \
+      --role="roles/secretmanager.secretAccessor" \
+      --project="${PROJECT_ID}" \
+      --quiet >/dev/null 2>&1 || warn "  compliance-entity-ids does not exist yet; run compliance-onboard, then redeploy"
     log "  Access granted"
   fi
 fi
@@ -228,7 +234,10 @@ PROJECT_ID=${PROJECT_ID},\
 DATASET_CANON=${DATASET_CANON},\
 GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID},\
 MCP_ALLOWED_DOMAIN=${MCP_ALLOWED_DOMAIN},\
-BASE_URL=${BASE_URL_VALUE}" \
+BASE_URL=${BASE_URL_VALUE},\
+REGION=${REGION},\
+COMPLIANCE_DISCOVER_JOB_NAME=${COMPLIANCE_DISCOVER_JOB_NAME},\
+COMPLIANCE_BROWSER_HEADLESS=1" \
     --set-secrets "\
 GOOGLE_CLIENT_SECRET=MCP_GOOGLE_CLIENT_SECRET:latest,\
 ORG_NAME=ORG_NAME:latest,\
@@ -237,11 +246,11 @@ ORG_MISSION=ORG_MISSION:latest,\
 ORG_TAX_STATUS=ORG_TAX_STATUS:latest,\
 DEFAULT_SIGNER_NAME=DEFAULT_SIGNER_NAME:latest,\
 DEFAULT_SIGNER_TITLE=DEFAULT_SIGNER_TITLE:latest" \
-    --memory 1Gi \
-    --cpu 1 \
+    --memory 4Gi \
+    --cpu 2 \
     --min-instances 0 \
     --max-instances 3 \
-    --timeout 120s \
+    --timeout 600s \
     --port 8080 \
     --allow-unauthenticated \
     --quiet
@@ -268,6 +277,41 @@ fi
 
 echo ""
 
+# ── Compliance discovery Cloud Run Job ────────────────────────────
+# The compliance-discover-start MCP tool triggers an execution of this
+# Job (same image, different entrypoint) so discovery runs out-of-band —
+# surviving the service scaling to zero and the 600s request timeout.
+
+log "Ensuring Cloud Run Job: ${COMPLIANCE_DISCOVER_JOB_NAME}..."
+if [[ "$DRY_RUN" == "true" ]]; then
+  log "  Would create/update job ${COMPLIANCE_DISCOVER_JOB_NAME} (entrypoint: bun dist/compliance-discover-job.js)"
+  log "  Would grant ${RUNTIME_SA_EMAIL} permission to run it with overrides"
+else
+  # `gcloud run jobs deploy` creates the job or updates it in place.
+  gcloud run jobs deploy "${COMPLIANCE_DISCOVER_JOB_NAME}" \
+    --region "${REGION}" --project "${PROJECT_ID}" \
+    --image "${IMAGE_URI}" \
+    --service-account "${RUNTIME_SA_EMAIL}" \
+    --command bun \
+    --args dist/compliance-discover-job.js \
+    --set-env-vars "PROJECT_ID=${PROJECT_ID},DATASET_CANON=${DATASET_CANON},REGION=${REGION},COMPLIANCE_BROWSER_HEADLESS=1" \
+    --memory 4Gi --cpu 2 --max-retries 1 --tasks 1 --task-timeout 3600s \
+    --quiet
+  log "  Job deployed."
+
+  # The MCP service starts executions with per-run env overrides
+  # (DISCOVERY_JOB_ID, source filter). That needs run.jobs.runWithOverrides,
+  # which roles/run.invoker does not carry.
+  gcloud run jobs add-iam-policy-binding "${COMPLIANCE_DISCOVER_JOB_NAME}" \
+    --region "${REGION}" --project "${PROJECT_ID}" \
+    --member "serviceAccount:${RUNTIME_SA_EMAIL}" \
+    --role "roles/run.jobsExecutorWithOverrides" \
+    --quiet >/dev/null
+  log "  Granted ${RUNTIME_SA_EMAIL} run.jobsExecutorWithOverrides on the job."
+fi
+
+echo ""
+
 # ── Summary ───────────────────────────────────────────────────────
 
 if [[ "$DRY_RUN" == "false" ]]; then
@@ -281,12 +325,12 @@ if [[ "$DRY_RUN" == "false" ]]; then
   info "Google OAuth redirect URI (add to GCP Console):"
   info "  ${SERVICE_URL}/oauth/google/callback"
   echo ""
-  info "Add to .mcp.json:"
+  info "Point Claude Code's \"donations\" server (.mcp.json) at this deployment"
+  info "without committing the URL, either per machine:"
   echo ""
-  echo "  \"mcpServers\": {"
-  echo "    \"donations\": {"
-  echo "      \"type\": \"http\","
-  echo "      \"url\": \"${SERVICE_URL}/mcp\""
-  echo "    }"
-  echo "  }"
+  echo "  claude mcp add --transport http --scope local donations ${SERVICE_URL}/mcp"
+  echo ""
+  info "or via the environment variable .mcp.json reads:"
+  echo ""
+  echo "  export DONATIONS_MCP_URL=${SERVICE_URL}/mcp"
 fi

@@ -351,6 +351,7 @@ describe('BigQueryClient', () => {
           currency: 'USD',
           donor_name: 'John Doe',
           payer_name: null,
+          is_recurring: null,
           donor_email: 'john@example.com',
           donor_phone: null,
           donor_address: null,
@@ -393,6 +394,7 @@ describe('BigQueryClient', () => {
         currency: 'USD',
         donor_name: 'John Doe',
         payer_name: null,
+        is_recurring: null,
         donor_email: 'john@example.com',
         donor_phone: null,
         donor_address: null,
@@ -436,6 +438,7 @@ describe('BigQueryClient', () => {
           currency: 'USD',
           donor_name: null,
           payer_name: null,
+          is_recurring: null,
           donor_email: null,
           donor_phone: null,
           donor_address: null,
@@ -791,6 +794,7 @@ describe('BigQueryClient', () => {
           currency: 'USD',
           donor_name: 'John Doe',
           payer_name: null,
+          is_recurring: null,
           donor_email: 'john@example.com',
           donor_phone: null,
           donor_address: null,
@@ -1050,8 +1054,27 @@ describe('BigQueryClient', () => {
       expect(mockQuery).not.toHaveBeenCalled()
     })
 
-    it('returns error when query execution fails', async () => {
-      mockQuery.mockRejectedValue(new Error('BigQuery error'))
+    it('returns error preserving the underlying BigQuery detail', async () => {
+      mockQuery.mockRejectedValue(
+        new Error('Unrecognized name: amount at [4:7]'),
+      )
+
+      const result = await client.executeReadOnlyQuery(
+        'SELECT amount FROM donations.events',
+      )
+
+      expect(result.isErr()).toBe(true)
+      if (result.isErr()) {
+        expect(result.error.type).toBe('query')
+        expect(result.error.message).toBe(
+          'Query execution failed: Unrecognized name: amount at [4:7]',
+        )
+        expect(result.error.cause).toBeInstanceOf(Error)
+      }
+    })
+
+    it('falls back to a generic message when the cause is not an Error', async () => {
+      mockQuery.mockRejectedValue('socket hang up')
 
       const result = await client.executeReadOnlyQuery(
         'SELECT * FROM donations.events',
@@ -1060,7 +1083,62 @@ describe('BigQueryClient', () => {
       expect(result.isErr()).toBe(true)
       if (result.isErr()) {
         expect(result.error.type).toBe('query')
+        expect(result.error.message).toBe('Query execution failed')
       }
+    })
+  })
+
+  describe('deleteSupersededEvents', () => {
+    it('counts the rows first, then deletes them', async () => {
+      // The count is what gets logged: a delete against the canonical table
+      // should never be silent about how much it removed.
+      mockQuery
+        .mockResolvedValueOnce([[{ n: 128 }], null])
+        .mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteSupersededEvents()
+
+      expect(result.isOk()).toBe(true)
+      expect(result._unsafeUnwrap()).toBe(128)
+      expect(mockQuery).toHaveBeenCalledTimes(2)
+    })
+
+    it('skips the delete entirely when nothing is superseded', async () => {
+      mockQuery.mockResolvedValueOnce([[{ n: 0 }], null])
+
+      const result = await client.deleteSupersededEvents()
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('treats a missing count as nothing to do', async () => {
+      mockQuery.mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteSupersededEvents()
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns an error when counting fails', async () => {
+      mockQuery.mockRejectedValue(new Error('count boom'))
+
+      const result = await client.deleteSupersededEvents()
+
+      expect(result.isErr()).toBe(true)
+      expect(result._unsafeUnwrapErr().message).toContain('superseded')
+    })
+
+    it('returns an error when the delete fails', async () => {
+      mockQuery
+        .mockResolvedValueOnce([[{ n: 5 }], null])
+        .mockRejectedValueOnce(new Error('delete boom'))
+
+      const result = await client.deleteSupersededEvents()
+
+      expect(result.isErr()).toBe(true)
+      expect(result._unsafeUnwrapErr().type).toBe('query')
     })
   })
 
