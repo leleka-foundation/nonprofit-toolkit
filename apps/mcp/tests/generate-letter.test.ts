@@ -322,13 +322,13 @@ describe('handleGenerateLetter', () => {
     mockGenerateLetterHtml.mockResolvedValue('<html></html>')
 
     const result = await handleGenerateLetter(
-      { emails: ['a@b.com', 'c@d.com'], format: 'html' },
+      { emails: ['a@example.com', 'c@example.com'], format: 'html' },
       { config: testConfig, logger: mockLogger },
     )
 
     expect(mockQueryDonations).toHaveBeenCalledWith(
       expect.any(Object),
-      ['a@b.com', 'c@d.com'],
+      ['a@example.com', 'c@example.com'],
       undefined,
       undefined,
     )

@@ -34,3 +34,36 @@ jobs:
 
       - name: Verify coverage measured files
         run: bun run scripts/check-coverage-report.ts
+
+  private-data:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Install Betterleaks
+        run: go install github.com/betterleaks/betterleaks@v1.10.1
+
+      - name: Scan full history for credentials
+        run: betterleaks git . --redact --no-banner --verbose
+
+      - name: Check tracked files for organization and donor data
+        run: bun run scripts/check-private-data.ts --all
+        env:
+          PRIVATE_DATA_DENYLIST: ${{ secrets.PRIVATE_DATA_DENYLIST }}

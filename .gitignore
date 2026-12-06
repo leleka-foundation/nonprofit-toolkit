@@ -48,3 +48,6 @@ data
 # Benevity Causes Portal session state and downloaded reports
 .benevity-session.json
 data/benevity/
+
+# real organization identifiers for scripts/check-private-data.ts (never commit)
+.private-data-denylist

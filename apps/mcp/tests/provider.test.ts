@@ -700,7 +700,7 @@ describe('GoogleOAuthProvider', () => {
       const idTokenPayload = Buffer.from(
         JSON.stringify({
           sub: 'user1',
-          email: 'user@wrong.com',
+          email: 'user@wrong.example',
           hd: 'wrong.com',
         }),
       ).toString('base64url')

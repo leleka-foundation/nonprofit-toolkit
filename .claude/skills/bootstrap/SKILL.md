@@ -49,6 +49,16 @@ git --version
 
 If not installed, guide the user to install Git for their platform.
 
+### Betterleaks (required by the pre-commit hook)
+
+The pre-commit hook scans staged changes for credentials with Betterleaks. Install it (needs Go; Homebrew: `brew install go`):
+
+```bash
+command -v betterleaks || go install github.com/betterleaks/betterleaks@v1.10.1
+```
+
+`go install` puts the binary in `$(go env GOPATH)/bin`; add that directory to PATH if `betterleaks` is still not found.
+
 ## Step 2: Clone the repository (if needed)
 
 Check if we're already in the project directory:

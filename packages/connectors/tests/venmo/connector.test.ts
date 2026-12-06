@@ -36,7 +36,7 @@ describe('VenmoConnector', () => {
     Status: 'Complete',
     Note: 'Test donation',
     From: 'Test Donor',
-    'Donor email': 'test@test.com',
+    'Donor email': 'test@example.com',
     To: 'Test Organization',
     'Amount (total)': '+ $100.00',
     'Amount (tip)': '0',

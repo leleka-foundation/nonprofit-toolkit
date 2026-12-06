@@ -16,6 +16,8 @@ This is a toolkit for AI coding assistants to set up and manage donation ETL for
 
 **Automate everything you can do yourself.** This is an automation toolkit. Never tell the user "first run X", "make sure Y is configured", or "run this command before invoking the skill" if you could do it yourself. Skills must verify and execute their own prerequisites — create datasets, run migrations, provision buckets, fetch credentials from configured sources, idempotently. The only acceptable thing to ask the user for is information _only they have_ (their EIN, a project ID not in env, a credential they hold, a decision about their data). Anything mechanical, you do. Setup CLIs may exist for human convenience, but every skill must reach the same setup logic programmatically — the CLI is not a prerequisite for the skill.
 
+**This repository is public: never commit organization or donor data.** Test fixtures, docs and examples use synthetic values only: example.com emails, 555 phone numbers, EIN 12-3456789, made-up names and IDs. Never paste rows from a real export, even with the email swapped. The pre-commit hook and CI run Betterleaks (credentials) and `scripts/check-private-data.ts` (emails, phones, EINs, and a denylist of the deployment's real identifiers from `.env`, `.private-data-denylist` or `PRIVATE_DATA_DENYLIST`); they cannot recognize a real name, so this rule still matters.
+
 **Ask when the request is genuinely ambiguous.** If two readings of the request would lead to materially different work, ask before building. Routine judgment calls are yours to make.
 
 ## Project Overview
