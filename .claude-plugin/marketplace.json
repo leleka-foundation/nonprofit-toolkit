@@ -2,7 +2,7 @@
   "name": "nonprofit-toolkit",
   "owner": {
     "name": "vgeshel",
-    "url": "https://github.com/vgeshel/nonprofit-toolkit"
+    "url": "https://github.com/leleka-foundation/nonprofit-toolkit"
   },
   "metadata": {
     "description": "Nonprofit toolkit for US nonprofits — payment-platform sync, donor letters, BigQuery analytics, and federal/California compliance discovery.",
