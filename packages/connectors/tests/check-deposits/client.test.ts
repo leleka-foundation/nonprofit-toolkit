@@ -99,7 +99,7 @@ describe('CheckDepositsClient', () => {
               donor_email: 'john@example.com',
               donor_address: '123 Main St',
               bank_contact_info: 'Contact info',
-              file_name: 'checks-2023.csv',
+              image_file: 'checks-2023.csv',
             }
             return data[field]
           },
@@ -116,7 +116,7 @@ describe('CheckDepositsClient', () => {
               donor_email: '',
               donor_address: '',
               bank_contact_info: '',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -138,6 +138,63 @@ describe('CheckDepositsClient', () => {
       }
     })
 
+    it('reads the scan path from the image_file column', async () => {
+      const columns: Record<string, string> = {
+        check_date: '10/02/2026',
+        check_number: '1234567',
+        image_file: '2026 11 09/Example Fund 1234.56.pdf',
+        deposit_date: '2026-11-09',
+        payer_name: 'Example Giving Fund',
+        donor_name: 'Pat Example',
+        amount: '1234.56',
+      }
+      mockGetRows.mockResolvedValue([{ get: (field) => columns[field] }])
+
+      const result = await new CheckDepositsClient(config).getRows()
+
+      expect(result._unsafeUnwrap()).toEqual([
+        {
+          check_date: '10/02/2026',
+          check_number: '1234567',
+          image_file: '2026 11 09/Example Fund 1234.56.pdf',
+          deposit_date: '2026-11-09',
+          payer_name: 'Example Giving Fund',
+          donor_name: 'Pat Example',
+          amount: '1234.56',
+          donor_email: '',
+          donor_address: '',
+          bank_contact_info: '',
+          amount_cents: 123456,
+          check_ts: '2026-10-02T00:00:00.000Z',
+          deposit_ts: '2026-11-09T00:00:00.000Z',
+        },
+      ])
+    })
+
+    it('skips rows whose amount or dates cannot be read', async () => {
+      const row = (overrides: Record<string, string>) => {
+        const columns: Record<string, string> = {
+          check_date: '9/18/2023',
+          deposit_date: '2023-09-24',
+          payer_name: 'Example Foundation',
+          donor_name: 'Example Foundation',
+          amount: '500',
+          ...overrides,
+        }
+        return { get: (field: string) => columns[field] }
+      }
+      mockGetRows.mockResolvedValue([
+        row({ check_number: '1', deposit_date: '2023 09 24' }),
+        row({ check_number: '2', check_date: 'Checks 2022-12-27' }),
+        row({ check_number: '3', amount: 'five hundred' }),
+        row({ check_number: '4' }),
+      ])
+
+      const result = await new CheckDepositsClient(config).getRows()
+
+      expect(result._unsafeUnwrap().map((r) => r.check_number)).toEqual(['4'])
+    })
+
     it('skips rows missing payer_name', async () => {
       const mockRows = [
         {
@@ -149,7 +206,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Valid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -163,7 +220,7 @@ describe('CheckDepositsClient', () => {
               payer_name: '', // Empty - should be skipped
               donor_name: 'Invalid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -193,7 +250,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Valid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -207,7 +264,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test Payer',
               donor_name: '', // Empty - should be skipped
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -237,7 +294,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Valid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -251,7 +308,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test Payer',
               donor_name: 'Invalid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -281,7 +338,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Valid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -295,7 +352,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test Payer',
               donor_name: 'Invalid Row',
               amount: '', // Empty - should be skipped
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -325,7 +382,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Vanguard Charitable',
               donor_name: 'First Entry',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -339,7 +396,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Vanguard Charitable', // Same payer_name
               donor_name: 'Duplicate Entry',
               amount: '$200',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -353,7 +410,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Schwab Charitable', // Different payer_name
               donor_name: 'Different Payer Entry',
               amount: '$300',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -384,7 +441,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Valid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -400,7 +457,7 @@ describe('CheckDepositsClient', () => {
               payer_name: 'Test',
               donor_name: 'Invalid Row',
               amount: '$100',
-              file_name: '',
+              image_file: '',
             }
             return data[field]
           },
@@ -548,7 +605,7 @@ describe('CheckDepositsClient', () => {
               donor_email: undefined, // Will be defaulted
               donor_address: undefined,
               bank_contact_info: undefined,
-              file_name: undefined,
+              image_file: undefined,
             }
             return data[field]
           },
@@ -581,7 +638,7 @@ describe('CheckDepositsClient', () => {
               donor_email: undefined,
               donor_address: undefined,
               bank_contact_info: undefined,
-              file_name: undefined,
+              image_file: undefined,
             }
             return data[field]
           },
@@ -614,7 +671,7 @@ describe('CheckDepositsClient', () => {
               donor_email: undefined,
               donor_address: undefined,
               bank_contact_info: undefined,
-              file_name: undefined,
+              image_file: undefined,
             }
             return data[field]
           },
@@ -647,7 +704,7 @@ describe('CheckDepositsClient', () => {
               donor_email: undefined, // All optional fields undefined
               donor_address: undefined,
               bank_contact_info: undefined,
-              file_name: undefined,
+              image_file: undefined,
             }
             return data[field]
           },
@@ -665,7 +722,7 @@ describe('CheckDepositsClient', () => {
         expect(result.value[0]?.donor_email).toBe('')
         expect(result.value[0]?.donor_address).toBe('')
         expect(result.value[0]?.bank_contact_info).toBe('')
-        expect(result.value[0]?.file_name).toBe('')
+        expect(result.value[0]?.image_file).toBe('')
       }
     })
 
@@ -686,7 +743,7 @@ describe('CheckDepositsClient', () => {
               donor_email: undefined,
               donor_address: undefined,
               bank_contact_info: undefined,
-              file_name: undefined,
+              image_file: undefined,
             }
             return data[field]
           },

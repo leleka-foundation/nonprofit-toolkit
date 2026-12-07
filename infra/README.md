@@ -153,6 +153,31 @@ The Check Deposits source reads data from a Google Spreadsheet. The ETL job uses
    dotenvx run --overload -- ./infra/provision.sh
    ```
 
+### Sheet Format
+
+The `checks` tab needs one header row with these columns, in any order:
+
+| Column              | Required | Format                                      |
+| ------------------- | -------- | ------------------------------------------- |
+| `check_date`        | yes      | `M/D/YYYY` or `YYYY-MM-DD`                  |
+| `check_number`      | yes      | as printed on the check                     |
+| `deposit_date`      | yes      | `M/D/YYYY` or `YYYY-MM-DD`                  |
+| `payer_name`        | yes      | who issued the check (bank, DAF, person)    |
+| `donor_name`        | yes      | who the gift is from                        |
+| `amount`            | yes      | dollars, e.g. `2000`, `$2,000` or `1957.42` |
+| `donor_email`       | no       |                                             |
+| `donor_address`     | no       |                                             |
+| `bank_contact_info` | no       |                                             |
+| `image_file`        | no       | path of the scan, kept for traceability     |
+
+A row missing a required value, or whose amount or dates can't be read, is
+skipped and logged as a warning rather than loaded with a guessed value.
+
+Every run reads the whole sheet. A check is identified by `payer_name` +
+`check_number`, so editing either one changes its identity: after the merge,
+the run deletes canonical check rows that are no longer in the sheet, so an
+edited or removed row doesn't leave a duplicate behind.
+
 ### Local Development
 
 For local development, you need to authenticate with Google Cloud:

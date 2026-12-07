@@ -21,12 +21,13 @@ export {
   type CheckDepositRow,
 } from './schema'
 
+// Cell parsers
+export { parseAmountToCents, parseDateToISO } from './parse'
+
 // Transformer
 export {
   generateExternalId,
   parseAddress,
-  parseAmountToCents,
-  parseDateToISO,
   transformCheckDepositRow,
   transformCheckDepositRows,
 } from './transformer'

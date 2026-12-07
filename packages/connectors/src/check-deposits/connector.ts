@@ -44,6 +44,7 @@ export interface CheckDepositsConnectorOptions {
  */
 export class CheckDepositsConnector implements Connector {
   readonly source: Source = 'check_deposits'
+  readonly fullReload = true
   private readonly client: ICheckDepositsClient
 
   constructor(options: CheckDepositsConnectorOptions) {

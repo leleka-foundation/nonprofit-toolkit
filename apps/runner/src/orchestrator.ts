@@ -394,7 +394,7 @@ export class Orchestrator {
     return this.bq
       .insertRun(runId, 'backfill', now, now) // Use current time for both from/to
       .mapErr((e) => createError('bigquery', e.message, e))
-      .andThen(() => this.mergeToFinal(runId))
+      .andThen(() => this.mergeToFinal(runId, []))
       .andThen(() =>
         this.finalizeRun(runId, 'backfill', 'succeeded', {
           sources: {},
@@ -450,7 +450,7 @@ export class Orchestrator {
         { runId },
         'Running merge-only mode, skipping extraction',
       )
-      return this.mergeToFinal(runId).map(() => ({
+      return this.mergeToFinal(runId, []).map(() => ({
         sources: sourceMetrics,
         totalCount: 0,
         totalDurationMs: Date.now() - startTime,
@@ -605,8 +605,14 @@ export class Orchestrator {
 
   /**
    * Merge staging table data into canonical table.
+   *
+   * @param sources - The sources this run staged; full-reload ones among them
+   *   have rows they no longer send removed after the merge.
    */
-  private mergeToFinal(runId: string): ResultAsync<void, OrchestratorError> {
+  private mergeToFinal(
+    runId: string,
+    sources: Source[],
+  ): ResultAsync<void, OrchestratorError> {
     return this.bq
       .merge(runId)
       .mapErr((e) => createError('bigquery', e.message, e))
@@ -640,7 +646,45 @@ export class Orchestrator {
               )
             }
           })
+          .andThen(() => this.deleteRemovedFromSources(runId, sources))
       })
+  }
+
+  /**
+   * For each full-reload source in the run, remove canonical rows the source
+   * no longer sends. Without this, editing a check's payer name in the sheet
+   * leaves the old row behind as a duplicate.
+   */
+  private deleteRemovedFromSources(
+    runId: string,
+    sources: Source[],
+  ): ResultAsync<void, OrchestratorError> {
+    const fullReloadSources = sources.filter(
+      (source) => this.connectors.get(source)?.fullReload === true,
+    )
+
+    const deleteFrom = (
+      index: number,
+    ): ResultAsync<void, OrchestratorError> => {
+      const source = fullReloadSources[index]
+      if (source === undefined) {
+        return okAsync(undefined)
+      }
+      return this.bq
+        .deleteRemovedFromSource(runId, source)
+        .mapErr((e) => createError('bigquery', e.message, e))
+        .andThen((deleted) => {
+          if (deleted > 0) {
+            this.logger.info(
+              { runId, source, deleted },
+              'Removed rows no longer in the source',
+            )
+          }
+          return deleteFrom(index + 1)
+        })
+    }
+
+    return deleteFrom(0)
   }
 
   /**
@@ -651,7 +695,7 @@ export class Orchestrator {
     sources: Source[],
   ): ResultAsync<void, OrchestratorError> {
     return this.loadToStaging(runId, sources).andThen(() =>
-      this.mergeToFinal(runId),
+      this.mergeToFinal(runId, sources),
     )
   }
 

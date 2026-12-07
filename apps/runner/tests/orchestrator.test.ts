@@ -66,6 +66,10 @@ const mockBqClient = {
   merge: vi.fn<MergeFn>(),
   updateSourceCoverage: vi.fn<() => ResultAsync<void, BigQueryError>>(),
   deleteSupersededEvents: vi.fn<() => ResultAsync<number, BigQueryError>>(),
+  deleteRemovedFromSource:
+    vi.fn<
+      (runId: string, source: string) => ResultAsync<number, BigQueryError>
+    >(),
   healthCheck: vi.fn<HealthCheckFn>(),
 }
 
@@ -91,6 +95,7 @@ vi.mock('@donations-etl/connectors', () => ({
     fetchAll = mockGivebutterConnector.fetchAll
   },
   CheckDepositsConnector: class MockCheckDepositsConnector {
+    readonly fullReload = true
     fetchAll = mockCheckDepositsConnector.fetchAll
   },
   FunraiseConnector: class MockFunraiseConnector {
@@ -121,6 +126,7 @@ vi.mock('@donations-etl/bq', () => ({
     merge = mockBqClient.merge
     updateSourceCoverage = mockBqClient.updateSourceCoverage
     deleteSupersededEvents = mockBqClient.deleteSupersededEvents
+    deleteRemovedFromSource = mockBqClient.deleteRemovedFromSource
     healthCheck = mockBqClient.healthCheck
   },
 }))
@@ -165,6 +171,7 @@ describe('Orchestrator', () => {
     )
     mockBqClient.updateSourceCoverage.mockReturnValue(okAsync(undefined))
     mockBqClient.deleteSupersededEvents.mockReturnValue(okAsync(0))
+    mockBqClient.deleteRemovedFromSource.mockReturnValue(okAsync(0))
     mockBqClient.healthCheck.mockReturnValue(okAsync(undefined))
 
     mockMercuryConnector.fetchAll.mockReturnValue(okAsync([]))
@@ -2553,6 +2560,131 @@ describe('Orchestrator', () => {
         // No load or merge
         expect(mockBqClient.loadFromGcs).not.toHaveBeenCalled()
         expect(mockBqClient.merge).not.toHaveBeenCalled()
+      })
+    })
+  })
+  describe('rows removed from a full-reload source', () => {
+    const checkEvent = (externalId: string): DonationEvent => ({
+      source: 'check_deposits',
+      external_id: externalId,
+      event_ts: '2026-11-09T00:00:00.000Z',
+      created_at: '2026-10-23T00:00:00.000Z',
+      ingested_at: '2026-12-06T10:05:00.000Z',
+      amount_cents: 100000,
+      fee_cents: 0,
+      net_amount_cents: 100000,
+      currency: 'USD',
+      donor_name: 'Example Donor',
+      payer_name: 'Example Giving Fund',
+      is_recurring: null,
+      donor_email: null,
+      donor_phone: null,
+      donor_address: null,
+      status: 'succeeded',
+      payment_method: 'check',
+      description: null,
+      attribution: null,
+      attribution_human: null,
+      source_metadata: {},
+      run_id: '00000000-0000-0000-0000-000000000001',
+    })
+
+    const mercuryEvent: DonationEvent = {
+      ...checkEvent('txn-1'),
+      source: 'mercury',
+      payment_method: 'ach',
+    }
+
+    let checksConfig: Config
+
+    beforeEach(() => {
+      checksConfig = {
+        ...config,
+        CHECK_DEPOSITS_SPREADSHEET_ID: 'test-spreadsheet-id-123',
+      }
+      mockCheckDepositsConnector.fetchAll.mockReturnValue(
+        okAsync([checkEvent('check_a'), checkEvent('check_b')]),
+      )
+    })
+
+    it('deletes check rows the sheet no longer has after a daily merge', async () => {
+      mockBqClient.deleteRemovedFromSource.mockReturnValue(okAsync(2))
+
+      const result = await new Orchestrator(checksConfig, logger).runDaily({
+        sources: ['check_deposits'],
+      })
+
+      expect(result.isOk()).toBe(true)
+      const runId = result._unsafeUnwrap().runId
+      expect(mockBqClient.deleteRemovedFromSource.mock.calls).toEqual([
+        [runId, 'check_deposits'],
+      ])
+      expect(mockBqClient.merge.mock.invocationCallOrder[0]).toBeLessThan(
+        mockBqClient.deleteRemovedFromSource.mock.invocationCallOrder[0] ?? 0,
+      )
+    })
+
+    it('does the same after a backfill merge', async () => {
+      const result = await new Orchestrator(checksConfig, logger).runBackfill({
+        from: '2026-01-01',
+        to: '2026-12-01',
+        chunk: 'month',
+        sources: ['check_deposits'],
+      })
+
+      expect(result.isOk()).toBe(true)
+      expect(mockBqClient.deleteRemovedFromSource.mock.calls).toEqual([
+        [result._unsafeUnwrap()[0]?.runId, 'check_deposits'],
+      ])
+    })
+
+    it('leaves sources that are fetched by date range alone', async () => {
+      mockMercuryConnector.fetchAll.mockReturnValue(okAsync([mercuryEvent]))
+
+      const result = await new Orchestrator(checksConfig, logger).runDaily({
+        sources: ['mercury', 'check_deposits'],
+      })
+
+      expect(result.isOk()).toBe(true)
+      expect(
+        mockBqClient.deleteRemovedFromSource.mock.calls.map((c) => c[1]),
+      ).toEqual(['check_deposits'])
+    })
+
+    it('deletes nothing when the sheet returned no rows', async () => {
+      mockCheckDepositsConnector.fetchAll.mockReturnValue(okAsync([]))
+      mockMercuryConnector.fetchAll.mockReturnValue(okAsync([mercuryEvent]))
+
+      const result = await new Orchestrator(checksConfig, logger).runDaily({
+        sources: ['mercury', 'check_deposits'],
+      })
+
+      expect(result.isOk()).toBe(true)
+      expect(mockBqClient.deleteRemovedFromSource).not.toHaveBeenCalled()
+    })
+
+    it('deletes nothing when the run skips the merge', async () => {
+      const result = await new Orchestrator(checksConfig, logger).runDaily({
+        sources: ['check_deposits'],
+        skipMerge: true,
+      })
+
+      expect(result.isOk()).toBe(true)
+      expect(mockBqClient.deleteRemovedFromSource).not.toHaveBeenCalled()
+    })
+
+    it('fails the run when the delete fails', async () => {
+      mockBqClient.deleteRemovedFromSource.mockReturnValue(
+        errAsync({ type: 'query', message: 'delete failed' }),
+      )
+
+      const result = await new Orchestrator(checksConfig, logger).runDaily({
+        sources: ['check_deposits'],
+      })
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'bigquery',
+        message: 'delete failed',
       })
     })
   })

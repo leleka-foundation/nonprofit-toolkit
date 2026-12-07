@@ -50,6 +50,14 @@ export interface Connector {
   readonly source: Source
 
   /**
+   * True when every fetch returns the source's complete data set, ignoring the
+   * date range. After a merge, canonical rows the run didn't fetch are then
+   * known to be gone from the source (deleted, or re-keyed by an edit) and are
+   * removed.
+   */
+  readonly fullReload?: boolean
+
+  /**
    * Fetch all donation events in the date range.
    * Handles pagination internally.
    *

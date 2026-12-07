@@ -3,150 +3,13 @@
  */
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import type { CheckDepositRow } from '../../src/check-deposits/schema'
+import { CheckDepositRowSchema } from '../../src/check-deposits/schema'
 import {
   generateExternalId,
   parseAddress,
-  parseAmountToCents,
-  parseDateToISO,
   transformCheckDepositRow,
   transformCheckDepositRows,
 } from '../../src/check-deposits/transformer'
-
-describe('parseAmountToCents', () => {
-  it('parses "$2,000" to 200000 cents', () => {
-    expect(parseAmountToCents('$2,000')).toBe(200000)
-  })
-
-  it('parses "$500" to 50000 cents', () => {
-    expect(parseAmountToCents('$500')).toBe(50000)
-  })
-
-  it('parses "$10,000" to 1000000 cents', () => {
-    expect(parseAmountToCents('$10,000')).toBe(1000000)
-  })
-
-  it('parses "$1,000,000" to 100000000 cents', () => {
-    expect(parseAmountToCents('$1,000,000')).toBe(100000000)
-  })
-
-  it('parses amount with decimal', () => {
-    expect(parseAmountToCents('$1,234.56')).toBe(123456)
-  })
-
-  it('parses amount without dollar sign', () => {
-    expect(parseAmountToCents('2000')).toBe(200000)
-  })
-
-  it('parses amount with only dollar sign', () => {
-    expect(parseAmountToCents('$100')).toBe(10000)
-  })
-
-  it('handles whitespace', () => {
-    expect(parseAmountToCents('  $500  ')).toBe(50000)
-  })
-
-  it('returns 0 for invalid input', () => {
-    expect(parseAmountToCents('invalid')).toBe(0)
-  })
-
-  it('returns 0 for empty string', () => {
-    expect(parseAmountToCents('')).toBe(0)
-  })
-
-  it('handles decimal precision correctly', () => {
-    expect(parseAmountToCents('$0.01')).toBe(1)
-    expect(parseAmountToCents('$0.99')).toBe(99)
-  })
-})
-
-describe('parseDateToISO', () => {
-  it('parses "9/18/2023" to ISO format', () => {
-    const result = parseDateToISO('9/18/2023')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.year).toBe(2023)
-    expect(dt.month).toBe(9)
-    expect(dt.day).toBe(18)
-  })
-
-  it('parses "11/5/2023" (single-digit day)', () => {
-    const result = parseDateToISO('11/5/2023')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.month).toBe(11)
-    expect(dt.day).toBe(5)
-  })
-
-  it('parses "1/15/2024" (single-digit month)', () => {
-    const result = parseDateToISO('1/15/2024')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.month).toBe(1)
-    expect(dt.day).toBe(15)
-  })
-
-  it('parses "12/31/2023" (end of year)', () => {
-    const result = parseDateToISO('12/31/2023')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.month).toBe(12)
-    expect(dt.day).toBe(31)
-  })
-
-  it('parses MM/DD/YYYY format', () => {
-    const result = parseDateToISO('01/05/2024')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.month).toBe(1)
-    expect(dt.day).toBe(5)
-  })
-
-  it('parses YYYY-MM-DD format', () => {
-    const result = parseDateToISO('2026-01-27')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.year).toBe(2026)
-    expect(dt.month).toBe(1)
-    expect(dt.day).toBe(27)
-  })
-
-  it('parses YYYY-MM-DD with single-digit month and day', () => {
-    const result = parseDateToISO('2026-02-05')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.year).toBe(2026)
-    expect(dt.month).toBe(2)
-    expect(dt.day).toBe(5)
-  })
-
-  it('handles whitespace', () => {
-    const result = parseDateToISO('  9/18/2023  ')
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt.month).toBe(9)
-    expect(dt.day).toBe(18)
-  })
-
-  it('returns current time for invalid date', () => {
-    const before = DateTime.utc()
-    const result = parseDateToISO('invalid')
-    const after = DateTime.utc()
-    const dt = DateTime.fromISO(result, { zone: 'utc' })
-
-    expect(dt.isValid).toBe(true)
-    expect(dt >= before).toBe(true)
-    expect(dt <= after).toBe(true)
-  })
-})
 
 describe('parseAddress', () => {
   it('returns null for empty string', () => {
@@ -184,7 +47,7 @@ describe('parseAddress', () => {
 })
 
 describe('generateExternalId', () => {
-  const baseRow: CheckDepositRow = {
+  const baseRow = CheckDepositRowSchema.parse({
     check_number: '12345',
     check_date: '9/18/2023',
     deposit_date: '9/20/2023',
@@ -194,8 +57,8 @@ describe('generateExternalId', () => {
     donor_email: '',
     donor_address: '',
     bank_contact_info: '',
-    file_name: '',
-  }
+    image_file: '',
+  })
 
   it('generates deterministic ID for same input', () => {
     const id1 = generateExternalId(baseRow)
@@ -247,7 +110,7 @@ describe('generateExternalId', () => {
 describe('transformCheckDepositRow', () => {
   const runId = '550e8400-e29b-41d4-a716-446655440000'
 
-  const baseRow: CheckDepositRow = {
+  const baseRow = CheckDepositRowSchema.parse({
     check_number: '12345',
     check_date: '9/18/2023',
     deposit_date: '9/20/2023',
@@ -257,8 +120,8 @@ describe('transformCheckDepositRow', () => {
     donor_email: 'john@example.com',
     donor_address: '123 Main St, City, ST 12345',
     bank_contact_info: 'Contact: Jane at Vanguard',
-    file_name: 'checks-2023.csv',
-  }
+    image_file: 'checks-2023.csv',
+  })
 
   it('transforms basic row correctly', () => {
     const result = transformCheckDepositRow(baseRow, runId)
@@ -277,6 +140,13 @@ describe('transformCheckDepositRow', () => {
     expect(result.status).toBe('succeeded')
     expect(result.payment_method).toBe('check')
     expect(result.run_id).toBe(runId)
+  })
+
+  it('uses the parsed deposit_date as event_ts and check_date as created_at', () => {
+    const result = transformCheckDepositRow(baseRow, runId)
+
+    expect(result.event_ts).toBe('2023-09-20T00:00:00.000Z')
+    expect(result.created_at).toBe('2023-09-18T00:00:00.000Z')
   })
 
   it('uses deposit_date as event_ts', () => {
@@ -305,14 +175,14 @@ describe('transformCheckDepositRow', () => {
     expect(result.source_metadata.bank_contact_info).toBe(
       'Contact: Jane at Vanguard',
     )
-    expect(result.source_metadata.file_name).toBe('checks-2023.csv')
+    expect(result.source_metadata.image_file).toBe('checks-2023.csv')
   })
 
-  it('handles empty file_name in source_metadata', () => {
-    const row = { ...baseRow, file_name: '' }
+  it('handles empty image_file in source_metadata', () => {
+    const row = { ...baseRow, image_file: '' }
     const result = transformCheckDepositRow(row, runId)
 
-    expect(result.source_metadata.file_name).toBeNull()
+    expect(result.source_metadata.image_file).toBeNull()
   })
 
   it('parses donor address', () => {
@@ -416,18 +286,19 @@ describe('transformCheckDepositRow', () => {
 describe('transformCheckDepositRows', () => {
   const runId = '550e8400-e29b-41d4-a716-446655440000'
 
-  const createRow = (id: number): CheckDepositRow => ({
-    check_number: `${10000 + id}`,
-    check_date: `9/${id}/2023`,
-    deposit_date: `9/${id + 1}/2023`,
-    payer_name: `Payer ${id}`,
-    donor_name: `Donor ${id}`,
-    amount: `$${id * 1000}`,
-    donor_email: '',
-    donor_address: '',
-    bank_contact_info: '',
-    file_name: '',
-  })
+  const createRow = (id: number) =>
+    CheckDepositRowSchema.parse({
+      check_number: `${10000 + id}`,
+      check_date: `9/${id}/2023`,
+      deposit_date: `9/${id + 1}/2023`,
+      payer_name: `Payer ${id}`,
+      donor_name: `Donor ${id}`,
+      amount: `$${id * 1000}`,
+      donor_email: '',
+      donor_address: '',
+      bank_contact_info: '',
+      image_file: '',
+    })
 
   it('transforms multiple rows', () => {
     const rows = [createRow(1), createRow(2), createRow(3)]

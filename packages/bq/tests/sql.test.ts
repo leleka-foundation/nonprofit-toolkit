@@ -3,6 +3,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  generateCountRemovedFromSourceSql,
+  generateDeleteRemovedFromSourceSql,
   generateDeleteSupersededSql,
   generateGetRunSql,
   generateGetWatermarkSql,
@@ -269,6 +271,49 @@ describe('SQL generation', () => {
       })
       expect(sql).toContain('`canon_x.events`')
       expect(sql).toContain('`raw_x.source_coverage`')
+    })
+  })
+
+  describe('generateDeleteRemovedFromSourceSql', () => {
+    it('deletes canonical rows of the source that this run did not stage', () => {
+      expect(generateDeleteRemovedFromSourceSql(config)).toBe(
+        `
+DELETE FROM \`donations.events\`
+WHERE source = @source
+  AND external_id NOT IN (
+    SELECT external_id
+    FROM \`donations_raw.stg_events\`
+    WHERE run_id = @run_id AND source = @source
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM \`donations_raw.stg_events\`
+    WHERE run_id = @run_id AND source = @source
+  )`.trim(),
+      )
+    })
+
+    it('counts with the same condition it deletes with', () => {
+      const deleteSql = generateDeleteRemovedFromSourceSql(config)
+      const countSql = generateCountRemovedFromSourceSql(config)
+
+      expect(countSql).toBe(
+        deleteSql.replace(
+          'DELETE FROM `donations.events`',
+          'SELECT COUNT(*) AS n\nFROM `donations.events`',
+        ),
+      )
+    })
+
+    it('uses the configured datasets', () => {
+      const sql = generateDeleteRemovedFromSourceSql({
+        projectId: 'p',
+        datasetRaw: 'raw_x',
+        datasetCanon: 'canon_x',
+      })
+      expect(sql).toContain('DELETE FROM `canon_x.events`')
+      expect(sql).toContain('FROM `raw_x.stg_events`')
+      expect(sql).not.toContain('donations')
     })
   })
 

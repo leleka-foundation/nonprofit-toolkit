@@ -9,7 +9,7 @@ import {
   CheckDepositsConnector,
   type ICheckDepositsClient,
 } from '../../src/check-deposits/connector'
-import type { CheckDepositRow } from '../../src/check-deposits/schema'
+import { CheckDepositRowSchema } from '../../src/check-deposits/schema'
 import type { CheckDepositsConfig, FetchOptions } from '../../src/types'
 
 /**
@@ -31,7 +31,7 @@ describe('CheckDepositsConnector', () => {
   let connector: CheckDepositsConnector
   let mockClient: ICheckDepositsClient
 
-  const mockRow: CheckDepositRow = {
+  const mockRow = CheckDepositRowSchema.parse({
     check_number: '12345',
     check_date: '9/18/2023',
     deposit_date: '9/20/2023',
@@ -41,8 +41,8 @@ describe('CheckDepositsConnector', () => {
     donor_email: 'john@example.com',
     donor_address: '123 Main St',
     bank_contact_info: 'Contact info',
-    file_name: 'checks-2023.csv',
-  }
+    image_file: 'checks-2023.csv',
+  })
 
   beforeEach(() => {
     mockClient = createMockClient()
@@ -146,11 +146,11 @@ describe('CheckDepositsConnector', () => {
     })
 
     it('returns multiple events', async () => {
-      const row2: CheckDepositRow = {
+      const row2 = CheckDepositRowSchema.parse({
         ...mockRow,
         donor_name: 'Jane Doe',
         amount: '$5,000',
-      }
+      })
 
       vi.mocked(mockClient.getRows).mockReturnValueOnce(
         okAsync([mockRow, row2]),

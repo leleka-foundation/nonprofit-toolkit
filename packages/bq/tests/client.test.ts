@@ -46,6 +46,10 @@ vi.mock('@google-cloud/storage', () => ({
 
 // Import after mocking
 import { BigQueryClient } from '../src/client'
+import {
+  generateCountRemovedFromSourceSql,
+  generateDeleteRemovedFromSourceSql,
+} from '../src/sql'
 
 describe('BigQueryClient', () => {
   const bqConfig: BigQueryConfig = {
@@ -1139,6 +1143,83 @@ describe('BigQueryClient', () => {
 
       expect(result.isErr()).toBe(true)
       expect(result._unsafeUnwrapErr().type).toBe('query')
+    })
+  })
+
+  describe('deleteRemovedFromSource', () => {
+    const runId = '550e8400-e29b-41d4-a716-446655440000'
+
+    it('counts the rows first, then deletes them, scoped to the run and source', async () => {
+      mockQuery
+        .mockResolvedValueOnce([[{ n: '2' }], null])
+        .mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(2)
+      expect(mockQuery).toHaveBeenCalledTimes(2)
+      const params = { run_id: runId, source: 'check_deposits' }
+      expect(mockQuery.mock.calls).toEqual([
+        [{ query: generateCountRemovedFromSourceSql(bqConfig), params }],
+        [{ query: generateDeleteRemovedFromSourceSql(bqConfig), params }],
+      ])
+    })
+
+    it('skips the delete when nothing was removed at the source', async () => {
+      mockQuery.mockResolvedValueOnce([[{ n: 0 }], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('treats a missing count as nothing to do', async () => {
+      mockQuery.mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns an error when counting fails', async () => {
+      mockQuery.mockRejectedValue(new Error('count boom'))
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to count check_deposits rows removed at the source',
+      })
+    })
+
+    it('returns an error when the delete fails', async () => {
+      mockQuery
+        .mockResolvedValueOnce([[{ n: 5 }], null])
+        .mockRejectedValueOnce(new Error('delete boom'))
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to delete check_deposits rows removed at the source',
+      })
     })
   })
 
