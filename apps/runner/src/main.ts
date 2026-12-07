@@ -20,6 +20,7 @@ import dns from 'node:dns'
 // which explicitly resolves to IPv4 before making requests.
 dns.setDefaultResultOrder('ipv4first')
 
+import { runCheckReconciliation } from './check-reconcile'
 import { parseCli } from './cli'
 import { loadConfig } from './config'
 import { sendFailureAlert } from './failure-alert'
@@ -93,6 +94,25 @@ async function main(): Promise<void> {
           },
           'Daily ETL completed successfully',
         )
+
+        // The ETL succeeded, so a reconciliation failure is alerted but does
+        // not fail the run.
+        const reconciliation = await runCheckReconciliation(config, logger)
+        if (reconciliation.isErr()) {
+          logger.error(
+            { error: reconciliation.error },
+            'Check deposit reconciliation failed',
+          )
+          const alert = await sendFailureAlert(
+            config,
+            'Check deposit reconciliation',
+            reconciliation.error,
+            logger,
+          )
+          if (alert.isErr()) {
+            logger.error({ error: alert.error }, 'Failure alert not sent')
+          }
+        }
         break
       }
 

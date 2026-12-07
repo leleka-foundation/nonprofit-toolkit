@@ -30,6 +30,10 @@ export const ConfigSchema = z.object({
   // Check deposits (Google Sheets)
   CHECK_DEPOSITS_SPREADSHEET_ID: z.string().optional(),
   CHECK_DEPOSITS_SHEET_NAME: z.string().default('checks'),
+  // Alert on a Mercury check deposit with no sheet row once it is this many
+  // days old, for deposits up to CHECK_RECONCILE_LOOKBACK_DAYS old.
+  CHECK_RECONCILE_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+  CHECK_RECONCILE_LOOKBACK_DAYS: z.coerce.number().int().positive().default(90),
 
   // Wise (balanceId not needed - connector auto-discovers all balances)
   WISE_TOKEN: z.string().optional(),

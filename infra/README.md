@@ -153,6 +153,44 @@ The Check Deposits source reads data from a Google Spreadsheet. The ETL job uses
    dotenvx run --overload -- ./infra/provision.sh
    ```
 
+### Sheet Format
+
+The `checks` tab needs one header row with these columns, in any order:
+
+| Column              | Required | Format                                      |
+| ------------------- | -------- | ------------------------------------------- |
+| `check_date`        | yes      | `M/D/YYYY` or `YYYY-MM-DD`                  |
+| `check_number`      | yes      | as printed on the check                     |
+| `deposit_date`      | yes      | `M/D/YYYY` or `YYYY-MM-DD`                  |
+| `payer_name`        | yes      | who issued the check (bank, DAF, person)    |
+| `donor_name`        | yes      | who the gift is from                        |
+| `amount`            | yes      | dollars, e.g. `2000`, `$2,000` or `1957.42` |
+| `donor_email`       | no       |                                             |
+| `donor_address`     | no       |                                             |
+| `bank_contact_info` | no       |                                             |
+| `image_file`        | no       | path of the scan, kept for traceability     |
+
+A row missing a required value, or whose amount or dates can't be read, is
+skipped and logged as a warning rather than loaded with a guessed value.
+
+Every run reads the whole sheet. A check is identified by `payer_name` +
+`check_number`, so editing either one changes its identity: after the merge,
+the run deletes canonical check rows that are no longer in the sheet, so an
+edited or removed row doesn't leave a duplicate behind.
+
+### Unrecorded Check Alert
+
+Mercury check deposits never become donations themselves: a check counts only
+once it has a row in the sheet. After each successful daily run, the runner
+compares Mercury check deposits from the last `CHECK_RECONCILE_LOOKBACK_DAYS`
+(default 90) with the sheet's rows, pairing each deposit with a row of the
+same amount whose `deposit_date` is within 30 days. A deposit left unpaired
+for more than `CHECK_RECONCILE_GRACE_DAYS` (default 7) is posted to the alert
+channel (`ALERT_SLACK_CHANNEL`, else `REPORT_SLACK_CHANNEL`), and is posted
+again each day until it has a row or is older than the lookback. Returned
+checks are left out. The check runs only when both Mercury and the checks
+sheet are configured.
+
 ### Local Development
 
 For local development, you need to authenticate with Google Cloud:

@@ -150,6 +150,60 @@ export function parseReportRows(rows: ReportRow[]): ReportData {
 }
 
 /**
+ * One row of the check reconciliation query: a Mercury check deposit or a
+ * check recorded in the check deposits sheet.
+ */
+export const CheckReconciliationRowSchema = z.object({
+  kind: z.enum(['deposit', 'recorded']),
+  external_id: z.string(),
+  amount_cents: z.coerce.number().int(),
+  event_date: z.iso.date(),
+  label: z.string(),
+})
+
+export type CheckReconciliationRow = z.infer<
+  typeof CheckReconciliationRowSchema
+>
+
+/**
+ * A check deposit or recorded check, as the reconciliation compares them.
+ */
+export interface CheckItem {
+  externalId: string
+  amountCents: number
+  /** YYYY-MM-DD */
+  date: string
+  /** Mercury's deposit description, or the recorded check's payer. */
+  label: string
+}
+
+/**
+ * Both sides of the check reconciliation.
+ */
+export interface CheckReconciliationData {
+  deposits: CheckItem[]
+  recorded: CheckItem[]
+}
+
+/**
+ * Split reconciliation rows into deposits and recorded checks.
+ */
+export function parseCheckReconciliationRows(
+  rows: CheckReconciliationRow[],
+): CheckReconciliationData {
+  const toItem = (row: CheckReconciliationRow): CheckItem => ({
+    externalId: row.external_id,
+    amountCents: row.amount_cents,
+    date: row.event_date,
+    label: row.label,
+  })
+  return {
+    deposits: rows.filter((r) => r.kind === 'deposit').map(toItem),
+    recorded: rows.filter((r) => r.kind === 'recorded').map(toItem),
+  }
+}
+
+/**
  * GCS configuration.
  */
 export interface GCSConfig {

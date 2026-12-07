@@ -45,7 +45,12 @@ vi.mock('@google-cloud/storage', () => ({
 }))
 
 // Import after mocking
+import { generateCheckReconciliationSql } from '../src/check-reconcile-sql'
 import { BigQueryClient } from '../src/client'
+import {
+  generateCountRemovedFromSourceSql,
+  generateDeleteRemovedFromSourceSql,
+} from '../src/sql'
 
 describe('BigQueryClient', () => {
   const bqConfig: BigQueryConfig = {
@@ -967,6 +972,76 @@ describe('BigQueryClient', () => {
     })
   })
 
+  describe('queryCheckReconciliation', () => {
+    it('passes the date parameters and returns both sides', async () => {
+      mockQuery.mockResolvedValue([
+        [
+          {
+            kind: 'deposit',
+            external_id: 'dep-1',
+            amount_cents: 25000,
+            event_date: '2026-07-31',
+            label: 'Check Deposit From Example Payer',
+          },
+          {
+            kind: 'recorded',
+            external_id: 'check_1',
+            amount_cents: '25000',
+            event_date: '2026-07-30',
+            label: 'Example Payer',
+          },
+        ],
+        null,
+      ])
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      expect(mockQuery).toHaveBeenCalledWith({
+        query: generateCheckReconciliationSql(bqConfig),
+        params: { from_date: '2026-06-01', window_days: 30 },
+      })
+      expect(result._unsafeUnwrap()).toEqual({
+        deposits: [
+          {
+            externalId: 'dep-1',
+            amountCents: 25000,
+            date: '2026-07-31',
+            label: 'Check Deposit From Example Payer',
+          },
+        ],
+        recorded: [
+          {
+            externalId: 'check_1',
+            amountCents: 25000,
+            date: '2026-07-30',
+            label: 'Example Payer',
+          },
+        ],
+      })
+    })
+
+    it('returns a query error when BigQuery fails', async () => {
+      mockQuery.mockRejectedValue(new Error('boom'))
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to query check reconciliation',
+      })
+    })
+
+    it('returns a validation error for rows of the wrong shape', async () => {
+      mockQuery.mockResolvedValue([[{ kind: 'deposit' }], null])
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      const error = result._unsafeUnwrapErr()
+      expect(error.type).toBe('validation')
+      expect(error.message).toMatch(/^Unexpected check reconciliation rows: /)
+    })
+  })
+
   describe('executeReadOnlyQuery', () => {
     it('executes a valid SELECT query', async () => {
       mockQuery.mockResolvedValue([[{ source: 'mercury', total: 5000 }], null])
@@ -1139,6 +1214,83 @@ describe('BigQueryClient', () => {
 
       expect(result.isErr()).toBe(true)
       expect(result._unsafeUnwrapErr().type).toBe('query')
+    })
+  })
+
+  describe('deleteRemovedFromSource', () => {
+    const runId = '550e8400-e29b-41d4-a716-446655440000'
+
+    it('counts the rows first, then deletes them, scoped to the run and source', async () => {
+      mockQuery
+        .mockResolvedValueOnce([[{ n: '2' }], null])
+        .mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(2)
+      expect(mockQuery).toHaveBeenCalledTimes(2)
+      const params = { run_id: runId, source: 'check_deposits' }
+      expect(mockQuery.mock.calls).toEqual([
+        [{ query: generateCountRemovedFromSourceSql(bqConfig), params }],
+        [{ query: generateDeleteRemovedFromSourceSql(bqConfig), params }],
+      ])
+    })
+
+    it('skips the delete when nothing was removed at the source', async () => {
+      mockQuery.mockResolvedValueOnce([[{ n: 0 }], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('treats a missing count as nothing to do', async () => {
+      mockQuery.mockResolvedValueOnce([[], null])
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrap()).toBe(0)
+      expect(mockQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns an error when counting fails', async () => {
+      mockQuery.mockRejectedValue(new Error('count boom'))
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to count check_deposits rows removed at the source',
+      })
+    })
+
+    it('returns an error when the delete fails', async () => {
+      mockQuery
+        .mockResolvedValueOnce([[{ n: 5 }], null])
+        .mockRejectedValueOnce(new Error('delete boom'))
+
+      const result = await client.deleteRemovedFromSource(
+        runId,
+        'check_deposits',
+      )
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to delete check_deposits rows removed at the source',
+      })
     })
   })
 

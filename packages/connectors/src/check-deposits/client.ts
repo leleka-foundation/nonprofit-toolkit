@@ -87,7 +87,8 @@ export class CheckDepositsClient {
   /**
    * Fetch and validate rows from the loaded spreadsheet.
    *
-   * Skips rows missing required fields: payer_name, donor_name, check_number, amount.
+   * Skips rows missing required fields (payer_name, donor_name, check_number,
+   * amount) and rows whose amount or dates can't be read.
    * Detects and warns about duplicate payer_name+check_number combinations.
    */
   private fetchRowsFromDoc(
@@ -123,7 +124,7 @@ export class CheckDepositsClient {
           donor_email: String(row.get('donor_email') ?? ''),
           donor_address: String(row.get('donor_address') ?? ''),
           bank_contact_info: String(row.get('bank_contact_info') ?? ''),
-          file_name: String(row.get('file_name') ?? ''),
+          image_file: String(row.get('image_file') ?? ''),
         }
 
         // Skip rows missing required fields
@@ -177,7 +178,12 @@ export class CheckDepositsClient {
           validatedRows.push(result.data)
         } else {
           logger.warn(
-            { rowNum, errors: result.error.issues.map((i) => i.message) },
+            {
+              rowNum,
+              payer_name: rawRow.payer_name,
+              check_number: rawRow.check_number,
+              errors: result.error.issues.map((i) => i.message),
+            },
             'Skipping row: validation failed',
           )
         }

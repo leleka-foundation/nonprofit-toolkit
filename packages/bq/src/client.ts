@@ -10,6 +10,7 @@ import { Storage } from '@google-cloud/storage'
 import { DateTime } from 'luxon'
 import { ResultAsync, errAsync, okAsync } from 'neverthrow'
 import { z } from 'zod'
+import { generateCheckReconciliationSql } from './check-reconcile-sql'
 import {
   chunkEvents,
   eventsToNdjson,
@@ -18,7 +19,9 @@ import {
 } from './ndjson'
 import { generateReportSql } from './report-sql'
 import {
+  generateCountRemovedFromSourceSql,
   generateCountSupersededSql,
+  generateDeleteRemovedFromSourceSql,
   generateDeleteSupersededSql,
   generateGetRunSql,
   generateGetWatermarkSql,
@@ -30,11 +33,14 @@ import {
 } from './sql'
 import { ensureLimit, validateReadOnlySql } from './sql-safety'
 import {
+  CheckReconciliationRowSchema,
   EtlRunSchema,
   ReportRowSchema,
   WatermarkSchema,
+  parseCheckReconciliationRows,
   parseReportRows,
   type BigQueryConfig,
+  type CheckReconciliationData,
   type EtlMetrics,
   type EtlMode,
   type EtlRun,
@@ -121,7 +127,7 @@ const DEFAULT_CHUNK_SIZE = 10000
  * COUNT(*) comes back as a BigQuery INT64, which the client surfaces as a
  * string or a BigQueryInt depending on size.
  */
-const SupersededCountSchema = z.object({ n: z.coerce.number().int() })
+const DeleteCountSchema = z.object({ n: z.coerce.number().int() })
 
 const LoadJobMetadataSchema = z.object({
   status: z
@@ -484,7 +490,7 @@ export class BigQueryClient {
       (error) =>
         createError('query', 'Failed to count superseded events', error),
     ).andThen(([rows]) => {
-      const parsed = SupersededCountSchema.safeParse(rows[0])
+      const parsed = DeleteCountSchema.safeParse(rows[0])
       const count = parsed.success ? parsed.data.n : 0
       if (count === 0) {
         return okAsync(0)
@@ -495,6 +501,52 @@ export class BigQueryClient {
         this.bq.query({ query: deleteSql }),
         (error) =>
           createError('query', 'Failed to delete superseded events', error),
+      ).map(() => count)
+    })
+  }
+
+  /**
+   * Remove canonical rows of a full-reload source that this run didn't stage.
+   *
+   * Such a source sends every row it has on every run, so a row missing from
+   * the run was deleted or re-keyed at the source. Counts first, like
+   * deleteSupersededEvents, so the delete is never silent about its size.
+   */
+  deleteRemovedFromSource(
+    runId: string,
+    source: string,
+  ): ResultAsync<number, BigQueryError> {
+    const params = { run_id: runId, source }
+
+    return ResultAsync.fromPromise(
+      this.bq.query({
+        query: generateCountRemovedFromSourceSql(this.config),
+        params,
+      }),
+      (error) =>
+        createError(
+          'query',
+          `Failed to count ${source} rows removed at the source`,
+          error,
+        ),
+    ).andThen(([rows]) => {
+      const parsed = DeleteCountSchema.safeParse(rows[0])
+      const count = parsed.success ? parsed.data.n : 0
+      if (count === 0) {
+        return okAsync(0)
+      }
+
+      return ResultAsync.fromPromise(
+        this.bq.query({
+          query: generateDeleteRemovedFromSourceSql(this.config),
+          params,
+        }),
+        (error) =>
+          createError(
+            'query',
+            `Failed to delete ${source} rows removed at the source`,
+            error,
+          ),
       ).map(() => count)
     })
   }
@@ -533,6 +585,36 @@ export class BigQueryClient {
     ).map(([rows]) => {
       const validated = z.array(ReportRowSchema).parse(rows)
       return parseReportRows(validated)
+    })
+  }
+
+  /**
+   * Query Mercury check deposits made on or after fromDate, and the checks
+   * recorded in the sheet from windowDays before fromDate, for reconciling
+   * the two.
+   */
+  queryCheckReconciliation(
+    fromDate: string,
+    windowDays: number,
+  ): ResultAsync<CheckReconciliationData, BigQueryError> {
+    const sql = generateCheckReconciliationSql(this.config)
+    const params = { from_date: fromDate, window_days: windowDays }
+
+    return ResultAsync.fromPromise(
+      this.bq.query({ query: sql, params }),
+      (error) =>
+        createError('query', 'Failed to query check reconciliation', error),
+    ).andThen(([rows]) => {
+      const parsed = z.array(CheckReconciliationRowSchema).safeParse(rows)
+      if (!parsed.success) {
+        return errAsync(
+          createError(
+            'validation',
+            `Unexpected check reconciliation rows: ${parsed.error.message}`,
+          ),
+        )
+      }
+      return okAsync(parseCheckReconciliationRows(parsed.data))
     })
   }
 

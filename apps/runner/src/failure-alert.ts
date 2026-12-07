@@ -6,32 +6,27 @@
  * instead of when someone next reads the job's logs. Successful runs stay
  * silent.
  */
-import { WebClient } from '@slack/web-api'
-import { ResultAsync, errAsync, okAsync } from 'neverthrow'
+import type { ResultAsync } from 'neverthrow'
 import type { Logger } from 'pino'
 import { z } from 'zod'
 import type { Config } from './config'
+import {
+  postSlackAlert,
+  type SlackAlertDeps,
+  type SlackAlertError,
+} from './slack-alert'
 
 /**
  * Longest error text included in an alert; the full error stays in the logs.
  */
 const MAX_ERROR_LENGTH = 1000
 
-export interface FailureAlertError {
-  type: 'slack'
-  message: string
-}
+export type FailureAlertError = SlackAlertError
 
 /**
  * Dependencies for sending an alert, injectable for testing.
  */
-export interface FailureAlertDeps {
-  slackClient: {
-    chat: {
-      postMessage: (args: { channel: string; text: string }) => Promise<unknown>
-    }
-  }
-}
+export type FailureAlertDeps = SlackAlertDeps
 
 /**
  * The Cloud Run variables a run was started with (all optional off Cloud Run).
@@ -123,9 +118,7 @@ export function formatFailureAlert(
 }
 
 /**
- * Post a failure alert to ALERT_SLACK_CHANNEL, falling back to
- * REPORT_SLACK_CHANNEL if Slack rejects the post (e.g. the bot was never
- * invited to the alert channel), so an alert is not lost to a config slip.
+ * Post a failure alert to the alert channel (see postSlackAlert).
  *
  * Returns 'skipped' when Slack is not configured, so deployments without a
  * channel behave exactly as before.
@@ -137,46 +130,11 @@ export function sendFailureAlert(
   logger: Logger,
   deps?: FailureAlertDeps,
 ): ResultAsync<'sent' | 'skipped', FailureAlertError> {
-  const token = config.SLACK_BOT_TOKEN
-  const channels = [
-    ...new Set(
-      [config.ALERT_SLACK_CHANNEL, config.REPORT_SLACK_CHANNEL].filter(
-        (channel): channel is string => !!channel,
-      ),
-    ),
-  ]
-  if (!token || channels.length === 0) {
-    logger.warn(
-      'SLACK_BOT_TOKEN or a Slack channel (ALERT_SLACK_CHANNEL / REPORT_SLACK_CHANNEL) not set; skipping failure alert',
-    )
-    return okAsync('skipped')
-  }
-
-  const slackClient = deps?.slackClient ?? new WebClient(token)
-  const text = formatFailureAlert(job, error, config)
-
-  const attempt = (
-    index: number,
-    failures: string[],
-  ): ResultAsync<'sent', FailureAlertError> => {
-    const channel = channels[index]
-    if (channel === undefined) {
-      return errAsync({
-        type: 'slack',
-        message: `Failed to post failure alert to Slack: ${failures.join('; ')}`,
-      })
-    }
-    return ResultAsync.fromPromise(
-      slackClient.chat.postMessage({ channel, text }),
-      (cause) =>
-        `${channel}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    )
-      .map(() => 'sent' as const)
-      .orElse((failure) => {
-        logger.warn({ channel, failure }, 'Failure alert post rejected')
-        return attempt(index + 1, [...failures, failure])
-      })
-  }
-
-  return attempt(0, [])
+  return postSlackAlert(
+    config,
+    formatFailureAlert(job, error, config),
+    'failure alert',
+    logger,
+    deps,
+  )
 }

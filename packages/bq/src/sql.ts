@@ -207,6 +207,49 @@ WHERE source = 'mercury'
 }
 
 /**
+ * The rows of a full-reload source that the source no longer has.
+ *
+ * A full-reload source (the check deposits sheet) sends every row it has on
+ * every run, so a canonical row missing from this run's staging was deleted
+ * or re-keyed at the source: renaming a check's payer gives it a new
+ * external_id, and the MERGE alone would keep the old row as a duplicate.
+ *
+ * The EXISTS guard means a run that staged nothing for the source deletes
+ * nothing, however the caller got there.
+ */
+function removedFromSourceCondition(config: BigQueryConfig): string {
+  const { datasetRaw } = config
+
+  return `
+WHERE source = @source
+  AND external_id NOT IN (
+    SELECT external_id
+    FROM \`${datasetRaw}.stg_events\`
+    WHERE run_id = @run_id AND source = @source
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM \`${datasetRaw}.stg_events\`
+    WHERE run_id = @run_id AND source = @source
+  )`
+}
+
+export function generateCountRemovedFromSourceSql(
+  config: BigQueryConfig,
+): string {
+  return `
+SELECT COUNT(*) AS n
+FROM \`${config.datasetCanon}.events\`${removedFromSourceCondition(config)}`.trim()
+}
+
+export function generateDeleteRemovedFromSourceSql(
+  config: BigQueryConfig,
+): string {
+  return `
+DELETE FROM \`${config.datasetCanon}.events\`${removedFromSourceCondition(config)}`.trim()
+}
+
+/**
  * Generate SQL to update source coverage from canonical data.
  *
  * Computes MIN(event_ts) per non-mercury source and upserts into

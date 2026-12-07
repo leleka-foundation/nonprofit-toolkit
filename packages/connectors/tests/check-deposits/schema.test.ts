@@ -19,7 +19,7 @@ describe('CheckDepositRowSchema', () => {
     donor_email: 'john@example.com',
     donor_address: '123 Main St, City, ST 12345',
     bank_contact_info: 'Contact info here',
-    file_name: 'checks-2023.csv',
+    image_file: 'checks-2023.csv',
   }
 
   describe('required fields', () => {
@@ -35,7 +35,7 @@ describe('CheckDepositRowSchema', () => {
       expect(result.donor_email).toBe('john@example.com')
       expect(result.donor_address).toBe('123 Main St, City, ST 12345')
       expect(result.bank_contact_info).toBe('Contact info here')
-      expect(result.file_name).toBe('checks-2023.csv')
+      expect(result.image_file).toBe('checks-2023.csv')
     })
 
     it('requires check_number', () => {
@@ -89,6 +89,73 @@ describe('CheckDepositRowSchema', () => {
     })
   })
 
+  describe('parsed amount and dates', () => {
+    it('adds the amount in cents and the dates as ISO timestamps', () => {
+      const result = CheckDepositRowSchema.parse({
+        ...validRow,
+        amount: '$1,234.56',
+        check_date: '10/02/2026',
+        deposit_date: '2026-11-09',
+      })
+
+      expect(result.amount_cents).toBe(123456)
+      expect(result.check_ts).toBe('2026-10-02T00:00:00.000Z')
+      expect(result.deposit_ts).toBe('2026-11-09T00:00:00.000Z')
+    })
+
+    it('rejects an amount that is not a dollar amount', () => {
+      const result = CheckDepositRowSchema.safeParse({
+        ...validRow,
+        amount: 'two thousand',
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues.map((i) => i.message)).toEqual([
+        'amount "two thousand" is not a positive dollar amount',
+      ])
+    })
+
+    it('rejects a deposit_date it cannot read', () => {
+      const result = CheckDepositRowSchema.safeParse({
+        ...validRow,
+        deposit_date: '2023 09 24',
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues.map((i) => i.message)).toEqual([
+        'deposit_date "2023 09 24" is not M/D/YYYY or YYYY-MM-DD',
+      ])
+    })
+
+    it('rejects a check_date it cannot read', () => {
+      const result = CheckDepositRowSchema.safeParse({
+        ...validRow,
+        check_date: 'Checks 2022-12-27',
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues.map((i) => i.message)).toEqual([
+        'check_date "Checks 2022-12-27" is not M/D/YYYY or YYYY-MM-DD',
+      ])
+    })
+
+    it('reports every unreadable cell in the row', () => {
+      const result = CheckDepositRowSchema.safeParse({
+        ...validRow,
+        amount: '$0',
+        check_date: 'soon',
+        deposit_date: 'later',
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues.map((i) => i.message)).toEqual([
+        'amount "$0" is not a positive dollar amount',
+        'deposit_date "later" is not M/D/YYYY or YYYY-MM-DD',
+        'check_date "soon" is not M/D/YYYY or YYYY-MM-DD',
+      ])
+    })
+  })
+
   describe('optional fields with defaults', () => {
     it('defaults donor_email to empty string', () => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -117,13 +184,13 @@ describe('CheckDepositRowSchema', () => {
       expect(result.bank_contact_info).toBe('')
     })
 
-    it('defaults file_name to empty string', () => {
+    it('defaults image_file to empty string', () => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { file_name: _unused, ...row } = validRow
+      const { image_file: _unused, ...row } = validRow
 
       const result = CheckDepositRowSchema.parse(row)
 
-      expect(result.file_name).toBe('')
+      expect(result.image_file).toBe('')
     })
 
     it('parses row with only required fields', () => {
@@ -143,7 +210,7 @@ describe('CheckDepositRowSchema', () => {
       expect(result.donor_email).toBe('')
       expect(result.donor_address).toBe('')
       expect(result.bank_contact_info).toBe('')
-      expect(result.file_name).toBe('')
+      expect(result.image_file).toBe('')
     })
   })
 
