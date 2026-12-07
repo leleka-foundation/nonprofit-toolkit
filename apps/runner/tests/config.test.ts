@@ -41,6 +41,39 @@ describe('ConfigSchema', () => {
     })
   })
 
+  describe('check reconciliation', () => {
+    const base = { PROJECT_ID: 'my-project', BUCKET: 'my-bucket' }
+
+    it('defaults to a 7-day grace period and a 90-day lookback', () => {
+      const result = ConfigSchema.parse(base)
+
+      expect(result.CHECK_RECONCILE_GRACE_DAYS).toBe(7)
+      expect(result.CHECK_RECONCILE_LOOKBACK_DAYS).toBe(90)
+    })
+
+    it('reads both from the environment as numbers', () => {
+      const result = ConfigSchema.parse({
+        ...base,
+        CHECK_RECONCILE_GRACE_DAYS: '0',
+        CHECK_RECONCILE_LOOKBACK_DAYS: '365',
+      })
+
+      expect(result.CHECK_RECONCILE_GRACE_DAYS).toBe(0)
+      expect(result.CHECK_RECONCILE_LOOKBACK_DAYS).toBe(365)
+    })
+
+    it('rejects a negative grace period and a zero lookback', () => {
+      expect(
+        ConfigSchema.safeParse({ ...base, CHECK_RECONCILE_GRACE_DAYS: '-1' })
+          .success,
+      ).toBe(false)
+      expect(
+        ConfigSchema.safeParse({ ...base, CHECK_RECONCILE_LOOKBACK_DAYS: '0' })
+          .success,
+      ).toBe(false)
+    })
+  })
+
   describe('defaults', () => {
     it('uses default DATASET_RAW', () => {
       const input = {
@@ -380,6 +413,8 @@ describe('getEnabledSources', () => {
     LOOKBACK_HOURS: 48,
     LOG_LEVEL: 'info',
     CHECK_DEPOSITS_SHEET_NAME: 'checks',
+    CHECK_RECONCILE_GRACE_DAYS: 7,
+    CHECK_RECONCILE_LOOKBACK_DAYS: 90,
   }
 
   it('returns empty array when no sources are configured', () => {

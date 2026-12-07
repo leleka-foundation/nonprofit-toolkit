@@ -152,6 +152,8 @@ describe('Orchestrator', () => {
       PAYPAL_CLIENT_ID: 'paypal-client',
       PAYPAL_SECRET: 'paypal-secret',
       CHECK_DEPOSITS_SHEET_NAME: 'checks',
+      CHECK_RECONCILE_GRACE_DAYS: 7,
+      CHECK_RECONCILE_LOOKBACK_DAYS: 90,
     }
 
     // Create a real pino logger that writes to a no-op destination

@@ -117,6 +117,8 @@ describe('sendFailureAlert', () => {
     LOOKBACK_HOURS: 48,
     LOG_LEVEL: 'info',
     CHECK_DEPOSITS_SHEET_NAME: 'checks',
+    CHECK_RECONCILE_GRACE_DAYS: 7,
+    CHECK_RECONCILE_LOOKBACK_DAYS: 90,
     SLACK_BOT_TOKEN: 'xoxb-test',
     REPORT_SLACK_CHANNEL: 'C123',
   }

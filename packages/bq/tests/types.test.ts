@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportRow } from '../src/types'
 import {
+  CheckReconciliationRowSchema,
   EtlMetricsSchema,
   EtlModeSchema,
   EtlRunSchema,
@@ -11,6 +12,7 @@ import {
   ReportRowSchema,
   SourceMetricsSchema,
   WatermarkSchema,
+  parseCheckReconciliationRows,
   parseReportRows,
 } from '../src/types'
 
@@ -433,5 +435,93 @@ describe('parseReportRows', () => {
     ])
     expect(data.total.count).toBe(0)
     expect(data.bySource).toEqual([])
+  })
+})
+
+describe('CheckReconciliationRowSchema', () => {
+  it('coerces amounts and accepts a YYYY-MM-DD date', () => {
+    expect(
+      CheckReconciliationRowSchema.parse({
+        kind: 'deposit',
+        external_id: 'dep-1',
+        amount_cents: '123456',
+        event_date: '2026-03-07',
+        label: 'Check Deposit From Example Payer',
+      }),
+    ).toEqual({
+      kind: 'deposit',
+      external_id: 'dep-1',
+      amount_cents: 123456,
+      event_date: '2026-03-07',
+      label: 'Check Deposit From Example Payer',
+    })
+  })
+
+  it('rejects an unknown kind and a date that is not YYYY-MM-DD', () => {
+    expect(
+      CheckReconciliationRowSchema.safeParse({
+        kind: 'other',
+        external_id: 'x',
+        amount_cents: 1,
+        event_date: '2026-03-07',
+        label: '',
+      }).success,
+    ).toBe(false)
+    expect(
+      CheckReconciliationRowSchema.safeParse({
+        kind: 'recorded',
+        external_id: 'x',
+        amount_cents: 1,
+        event_date: '3/7/2026',
+        label: '',
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe('parseCheckReconciliationRows', () => {
+  it('splits rows into deposits and recorded checks', () => {
+    expect(
+      parseCheckReconciliationRows([
+        {
+          kind: 'deposit',
+          external_id: 'dep-1',
+          amount_cents: 50000,
+          event_date: '2026-03-07',
+          label: 'Check Deposit From Example Payer',
+        },
+        {
+          kind: 'recorded',
+          external_id: 'check_abc',
+          amount_cents: 50000,
+          event_date: '2026-03-09',
+          label: 'Example Payer',
+        },
+      ]),
+    ).toEqual({
+      deposits: [
+        {
+          externalId: 'dep-1',
+          amountCents: 50000,
+          date: '2026-03-07',
+          label: 'Check Deposit From Example Payer',
+        },
+      ],
+      recorded: [
+        {
+          externalId: 'check_abc',
+          amountCents: 50000,
+          date: '2026-03-09',
+          label: 'Example Payer',
+        },
+      ],
+    })
+  })
+
+  it('returns empty lists for no rows', () => {
+    expect(parseCheckReconciliationRows([])).toEqual({
+      deposits: [],
+      recorded: [],
+    })
   })
 })

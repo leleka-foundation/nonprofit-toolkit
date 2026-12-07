@@ -178,6 +178,19 @@ Every run reads the whole sheet. A check is identified by `payer_name` +
 the run deletes canonical check rows that are no longer in the sheet, so an
 edited or removed row doesn't leave a duplicate behind.
 
+### Unrecorded Check Alert
+
+Mercury check deposits never become donations themselves: a check counts only
+once it has a row in the sheet. After each successful daily run, the runner
+compares Mercury check deposits from the last `CHECK_RECONCILE_LOOKBACK_DAYS`
+(default 90) with the sheet's rows, pairing each deposit with a row of the
+same amount whose `deposit_date` is within 30 days. A deposit left unpaired
+for more than `CHECK_RECONCILE_GRACE_DAYS` (default 7) is posted to the alert
+channel (`ALERT_SLACK_CHANNEL`, else `REPORT_SLACK_CHANNEL`), and is posted
+again each day until it has a row or is older than the lookback. Returned
+checks are left out. The check runs only when both Mercury and the checks
+sheet are configured.
+
 ### Local Development
 
 For local development, you need to authenticate with Google Cloud:

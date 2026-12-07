@@ -45,6 +45,7 @@ vi.mock('@google-cloud/storage', () => ({
 }))
 
 // Import after mocking
+import { generateCheckReconciliationSql } from '../src/check-reconcile-sql'
 import { BigQueryClient } from '../src/client'
 import {
   generateCountRemovedFromSourceSql,
@@ -968,6 +969,76 @@ describe('BigQueryClient', () => {
         expect(result.value.total.count).toBe(0)
         expect(result.value.bySource).toEqual([])
       }
+    })
+  })
+
+  describe('queryCheckReconciliation', () => {
+    it('passes the date parameters and returns both sides', async () => {
+      mockQuery.mockResolvedValue([
+        [
+          {
+            kind: 'deposit',
+            external_id: 'dep-1',
+            amount_cents: 25000,
+            event_date: '2026-07-31',
+            label: 'Check Deposit From Example Payer',
+          },
+          {
+            kind: 'recorded',
+            external_id: 'check_1',
+            amount_cents: '25000',
+            event_date: '2026-07-30',
+            label: 'Example Payer',
+          },
+        ],
+        null,
+      ])
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      expect(mockQuery).toHaveBeenCalledWith({
+        query: generateCheckReconciliationSql(bqConfig),
+        params: { from_date: '2026-06-01', window_days: 30 },
+      })
+      expect(result._unsafeUnwrap()).toEqual({
+        deposits: [
+          {
+            externalId: 'dep-1',
+            amountCents: 25000,
+            date: '2026-07-31',
+            label: 'Check Deposit From Example Payer',
+          },
+        ],
+        recorded: [
+          {
+            externalId: 'check_1',
+            amountCents: 25000,
+            date: '2026-07-30',
+            label: 'Example Payer',
+          },
+        ],
+      })
+    })
+
+    it('returns a query error when BigQuery fails', async () => {
+      mockQuery.mockRejectedValue(new Error('boom'))
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({
+        type: 'query',
+        message: 'Failed to query check reconciliation',
+      })
+    })
+
+    it('returns a validation error for rows of the wrong shape', async () => {
+      mockQuery.mockResolvedValue([[{ kind: 'deposit' }], null])
+
+      const result = await client.queryCheckReconciliation('2026-06-01', 30)
+
+      const error = result._unsafeUnwrapErr()
+      expect(error.type).toBe('validation')
+      expect(error.message).toMatch(/^Unexpected check reconciliation rows: /)
     })
   })
 

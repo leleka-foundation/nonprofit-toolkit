@@ -25,6 +25,8 @@ describe('createLogger', () => {
     LOOKBACK_HOURS: 48,
     LOG_LEVEL: 'info',
     CHECK_DEPOSITS_SHEET_NAME: 'checks',
+    CHECK_RECONCILE_GRACE_DAYS: 7,
+    CHECK_RECONCILE_LOOKBACK_DAYS: 90,
   }
 
   it('creates a logger with the specified log level', () => {

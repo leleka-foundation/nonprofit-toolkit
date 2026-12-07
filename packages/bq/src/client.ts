@@ -10,6 +10,7 @@ import { Storage } from '@google-cloud/storage'
 import { DateTime } from 'luxon'
 import { ResultAsync, errAsync, okAsync } from 'neverthrow'
 import { z } from 'zod'
+import { generateCheckReconciliationSql } from './check-reconcile-sql'
 import {
   chunkEvents,
   eventsToNdjson,
@@ -32,11 +33,14 @@ import {
 } from './sql'
 import { ensureLimit, validateReadOnlySql } from './sql-safety'
 import {
+  CheckReconciliationRowSchema,
   EtlRunSchema,
   ReportRowSchema,
   WatermarkSchema,
+  parseCheckReconciliationRows,
   parseReportRows,
   type BigQueryConfig,
+  type CheckReconciliationData,
   type EtlMetrics,
   type EtlMode,
   type EtlRun,
@@ -581,6 +585,36 @@ export class BigQueryClient {
     ).map(([rows]) => {
       const validated = z.array(ReportRowSchema).parse(rows)
       return parseReportRows(validated)
+    })
+  }
+
+  /**
+   * Query Mercury check deposits made on or after fromDate, and the checks
+   * recorded in the sheet from windowDays before fromDate, for reconciling
+   * the two.
+   */
+  queryCheckReconciliation(
+    fromDate: string,
+    windowDays: number,
+  ): ResultAsync<CheckReconciliationData, BigQueryError> {
+    const sql = generateCheckReconciliationSql(this.config)
+    const params = { from_date: fromDate, window_days: windowDays }
+
+    return ResultAsync.fromPromise(
+      this.bq.query({ query: sql, params }),
+      (error) =>
+        createError('query', 'Failed to query check reconciliation', error),
+    ).andThen(([rows]) => {
+      const parsed = z.array(CheckReconciliationRowSchema).safeParse(rows)
+      if (!parsed.success) {
+        return errAsync(
+          createError(
+            'validation',
+            `Unexpected check reconciliation rows: ${parsed.error.message}`,
+          ),
+        )
+      }
+      return okAsync(parseCheckReconciliationRows(parsed.data))
     })
   }
 

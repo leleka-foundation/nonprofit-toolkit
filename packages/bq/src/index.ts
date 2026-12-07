@@ -13,6 +13,7 @@ export {
 
 // Types
 export {
+  CheckReconciliationRowSchema,
   EtlMetricsSchema,
   EtlModeSchema,
   EtlRunSchema,
@@ -20,8 +21,12 @@ export {
   ReportRowSchema,
   SourceMetricsSchema,
   WatermarkSchema,
+  parseCheckReconciliationRows,
   parseReportRows,
   type BigQueryConfig,
+  type CheckItem,
+  type CheckReconciliationData,
+  type CheckReconciliationRow,
   type EtlMetrics,
   type EtlMode,
   type EtlRun,
@@ -50,6 +55,9 @@ export {
 
 // Report SQL
 export { generateReportSql } from './report-sql'
+
+// Check reconciliation SQL
+export { generateCheckReconciliationSql } from './check-reconcile-sql'
 
 // SQL safety
 export { ensureLimit, validateReadOnlySql } from './sql-safety'
