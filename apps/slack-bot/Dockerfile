@@ -7,6 +7,8 @@ COPY apps/runner/package.json apps/runner/
 COPY packages/letter/package.json packages/letter/
 COPY packages/types/package.json packages/types/
 COPY packages/bq/package.json packages/bq/
+COPY packages/dashboard/package.json packages/dashboard/
+COPY apps/dashboard/package.json apps/dashboard/
 COPY packages/connectors/package.json packages/connectors/
 RUN bun install --frozen-lockfile
 COPY packages/ packages/

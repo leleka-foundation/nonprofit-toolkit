@@ -362,7 +362,7 @@ else
     --project "${PROJECT_ID}" \
     --image "${IMAGE_URI}" \
     --service-account "${RUNTIME_SA_EMAIL}" \
-    --set-env-vars "PROJECT_ID=${PROJECT_ID},DATASET_CANON=${DATASET_CANON}" \
+    --set-env-vars "PROJECT_ID=${PROJECT_ID},DATASET_CANON=${DATASET_CANON},DATASET_RAW=${DATASET_RAW:-donations_raw},TIME_ZONE=${TIME_ZONE:-America/Los_Angeles}${DASHBOARD_URL:+,DASHBOARD_URL=${DASHBOARD_URL}}" \
     --set-secrets "\
 SLACK_BOT_TOKEN=SLACK_BOT_TOKEN:latest,\
 SLACK_SIGNING_SECRET=SLACK_SIGNING_SECRET:latest,\

@@ -7,6 +7,12 @@ import {
   runDonationAgent,
   type ConversationMessage,
 } from '@donations-etl/bq'
+import {
+  createDashboardService,
+  createQueryRunner,
+  fetchFxTable,
+} from '@donations-etl/dashboard'
+import { BigQuery } from '@google-cloud/bigquery'
 import { App, Assistant } from '@slack/bolt'
 import type { KnownBlock } from '@slack/web-api'
 import type { Logger } from 'pino'
@@ -16,6 +22,7 @@ import { handleDonorLetterCommand } from './commands/donor-letter'
 import { prettySql } from './formatters/query-result'
 import { BunReceiver } from './receiver'
 import { buildThreadHistory } from './thread-history'
+import { handleLinkShared } from './unfurl'
 import type { ViewSubmissionArgs } from './views/letter-modal'
 import {
   handleLetterModalSubmission,
@@ -75,6 +82,33 @@ export function createSlackApp(config: Config, logger: Logger) {
 
     await handleLetterModalSubmission(handlerArgs, config, logger)
   })
+
+  // Preview dashboard links posted in Slack
+  const dashboardUrl = config.DASHBOARD_URL
+  if (dashboardUrl !== undefined) {
+    const dashboard = createDashboardService({
+      config: {
+        projectId: config.PROJECT_ID,
+        datasetRaw: config.DATASET_RAW ?? 'donations_raw',
+        datasetCanon: config.DATASET_CANON,
+        timeZone: config.TIME_ZONE ?? 'America/Los_Angeles',
+      },
+      runQuery: createQueryRunner(
+        new BigQuery({ projectId: config.PROJECT_ID }),
+      ),
+      loadFx: (currencies, from, to) =>
+        fetchFxTable(fetch, currencies, from, to),
+      clock: () => new Date(),
+      ttlMs: 15 * 60_000,
+    })
+    app.event('link_shared', async ({ event, client }) => {
+      await handleLinkShared(event, (args) => client.chat.unfurl(args), {
+        dashboardUrl,
+        service: dashboard,
+        logger,
+      })
+    })
+  }
 
   // Register AI Assistant for donation queries
   const bqClient = new BigQueryClient(

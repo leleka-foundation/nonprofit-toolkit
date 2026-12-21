@@ -25,6 +25,11 @@ export const ConfigSchema = z.object({
   SLACK_BOT_TOKEN: z.string(),
   SLACK_SIGNING_SECRET: z.string(),
 
+  // Donations dashboard: links to it get a preview in Slack.
+  DASHBOARD_URL: z.url().optional(),
+  DATASET_RAW: z.string().optional(),
+  TIME_ZONE: z.string().optional(),
+
   // Organization identity (for letter templates)
   ORG_NAME: z.string().default('Your Organization'),
   ORG_ADDRESS: z.string().default(''),

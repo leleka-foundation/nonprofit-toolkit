@@ -16,5 +16,6 @@
     "apps/**/*",
     "next.config.ts",
     "next-env.d.ts"
-  ]
+  ],
+  "exclude": ["apps/dashboard/web"]
 }
