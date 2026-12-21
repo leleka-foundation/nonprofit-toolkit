@@ -1,0 +1,5 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', '$_IMAGE_URI', '-f', 'apps/dashboard/Dockerfile', '.']
+images:
+  - '$_IMAGE_URI'

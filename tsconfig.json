@@ -26,5 +26,5 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "exclude": ["*-workspace", "coverage"]
+  "exclude": ["*-workspace", "coverage", "apps/dashboard/web"]
 }

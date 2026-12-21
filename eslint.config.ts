@@ -135,7 +135,10 @@ export default defineConfig(
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        project: [
+          './tsconfig.eslint.json',
+          './apps/dashboard/web/tsconfig.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -232,6 +235,7 @@ export default defineConfig(
       'apps/mcp/src/config.ts',
       'apps/mcp/src/logger.ts',
       'apps/mcp/src/compliance-discover-job.ts',
+      'apps/dashboard/src/main.ts',
       'apps/mcp/tests/config.test.ts',
       'apps/mcp/tests/logger.test.ts',
       'packages/letter/src/html.ts',

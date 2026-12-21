@@ -12,6 +12,8 @@ COPY package.json bun.lock ./
 COPY packages/types/package.json packages/types/
 COPY packages/connectors/package.json packages/connectors/
 COPY packages/bq/package.json packages/bq/
+COPY packages/dashboard/package.json packages/dashboard/
+COPY apps/dashboard/package.json apps/dashboard/
 COPY packages/letter/package.json packages/letter/
 COPY apps/mcp/package.json apps/mcp/
 COPY apps/runner/package.json apps/runner/
